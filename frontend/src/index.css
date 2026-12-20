@@ -1,0 +1,321 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./styles/glass.css";
+@import "./styles/orbital.css";
+
+/* Il tema scuro si attiva con la classe .dark su <html> (vedi stores/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Token del design "Orbital · A Cristallo" (prototipo in design/prototipo-a).
+ * Vetro: --glass / --card / --sheet; superfici piene: --card-solid; testo: --text, --text2, --muted.
+ */
+:root {
+  --font: -apple-system, "SF Pro Text", "Inter Variable", Inter, system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --bg:#EEF1F6;
+  --bg-solid:#fff;
+  --wall:radial-gradient(1100px 700px at 0% -10%,rgba(35,70,214,.17),transparent 60%),radial-gradient(900px 600px at 100% 0%,rgba(242,185,91,.17),transparent 55%),radial-gradient(1200px 900px at 60% 110%,rgba(139,92,246,.10),transparent 60%),#EEF1F6;
+  --glass:rgba(255,255,255,.58);
+  --glass-strong:rgba(255,255,255,.82);
+  --glass-line:rgba(15,23,42,.08);
+  --hi:rgba(255,255,255,.95);
+  --blur:24px;
+  --sat:180%;
+  --card:rgba(255,255,255,.74);
+  --card-solid:#fff;
+  --sheet:rgba(250,251,253,.92);
+  --btn:rgba(255,255,255,.78);
+  --btn-h:#fff;
+  --soft:rgba(15,23,42,.055);
+  --seg-on:#fff;
+  --hover:rgba(15,23,42,.04);
+  --sel:rgba(35,70,214,.08);
+  --line:rgba(15,23,42,.075);
+  --strong:#C8CDD6;
+  --text:#0B0F19;
+  --text2:#3B4250;
+  --muted:#5B6472;
+  --accent:#2346D6;
+  --accent-h:#1B39B8;
+  --accent-text:#2346D6;
+  --accent-soft:rgba(35,70,214,.10);
+  --ok:#16A34A;
+  --ok-bg:#E3F3E8;
+  --ok-fg:#11602D;
+  --fail:#D93A2F;
+  --fail-bg:#FDE9E7;
+  --fail-fg:#9A1C13;
+  --warn:#D98B12;
+  --warn-bg:#FFF2DC;
+  --warn-fg:#7A4A0B;
+  --info:#3B82F6;
+  --info-bg:#E5EFFF;
+  --info-fg:#1D4ED8;
+  --major-bg:#FFEADB;
+  --major-fg:#A33A06;
+  --track:#DDE1E8;
+  --column:rgba(15,23,42,.04);
+  --scrim:rgba(15,23,42,.28);
+  --toast:rgba(11,15,25,.9);
+  --on-toast:#fff;
+  --log-bg:#0D1117;
+  --ring-hole:#fff;
+  --chip-on:#0B0F19;
+  --on-chip:#fff;
+  --tab-on:rgba(35,70,214,.10);
+  --input:rgba(255,255,255,.9);
+  --shadow:0 12px 32px -14px rgba(15,23,42,.22);
+  --shadow-s:0 1px 2px rgba(15,23,42,.04),0 4px 14px -6px rgba(15,23,42,.10);
+  /* Alias dei vecchi nomi: i componenti non ancora convertiti restano coerenti col nuovo design. */
+  --surface: var(--card-solid);
+  --inset: var(--soft);
+  --border: var(--glass-line);
+  --inv: var(--chip-on);
+  --on-inv: var(--on-chip);
+  --hist0: var(--track);
+  --sel-row: var(--sel);
+  --shadow-modal: var(--shadow);
+  --today: var(--accent-soft);
+  --brand-accent: #F2B95B;
+  --hero: #2346D6;
+  --hero-soft: #DCE3FF;
+
+  --g-blue: #3B82F6;
+  --g-blue-bg: #E5EFFF;
+  --g-violet: #8B5CF6;
+  --g-violet-bg: #F0EBFF;
+  --g-green: #16A34A;
+  --g-green-bg: #E6F4EA;
+  --g-orange: #EA580C;
+  --g-orange-bg: #FFEDE0;
+  --g-pink: #DB2777;
+  --g-pink-bg: #FCE7F3;
+  --g-teal: #0D9488;
+  --g-teal-bg: #DDF5F2;
+  --g-yellow: #CA8A04;
+  --g-yellow-bg: #FEF6D8;
+  --g-gray: #64748B;
+  --g-gray-bg: #EEF1F5;
+  --g-blue-fg: #1D4ED8;
+  --g-violet-fg: #5B33C6;
+  --g-green-fg: #11602D;
+  --g-orange-fg: #A33A06;
+  --g-pink-fg: #9D174D;
+  --g-teal-fg: #0F766E;
+  --g-yellow-fg: #854D0E;
+  --g-gray-fg: #334155;
+  --today: var(--accent-soft);
+  color-scheme: light;
+}
+
+.dark {
+  --bg:#07090E;
+  --bg-solid:#07090E;
+  --wall:radial-gradient(1100px 700px at 0% -10%,rgba(61,91,240,.30),transparent 60%),radial-gradient(900px 600px at 100% 0%,rgba(242,185,91,.10),transparent 55%),radial-gradient(1200px 900px at 60% 110%,rgba(139,92,246,.14),transparent 60%),#07090E;
+  --glass:rgba(22,26,36,.6);
+  --glass-strong:rgba(22,26,36,.84);
+  --glass-line:rgba(255,255,255,.08);
+  --hi:rgba(255,255,255,.06);
+  --card:rgba(26,30,42,.66);
+  --card-solid:#151922;
+  --sheet:rgba(20,24,33,.94);
+  --btn:rgba(255,255,255,.07);
+  --btn-h:rgba(255,255,255,.12);
+  --soft:rgba(255,255,255,.07);
+  --seg-on:rgba(61,91,240,.34);
+  --hover:rgba(255,255,255,.045);
+  --sel:rgba(61,91,240,.17);
+  --line:rgba(255,255,255,.075);
+  --strong:#3A4250;
+  --text:#F2F4F8;
+  --text2:#C3C9D3;
+  --muted:#98A1AF;
+  --accent:#3D5BF0;
+  --accent-h:#4E6BF5;
+  --accent-text:#9DB0FF;
+  --accent-soft:rgba(61,91,240,.18);
+  --ok:#22A355;
+  --ok-bg:#12301D;
+  --ok-fg:#6FD08C;
+  --fail:#E0473C;
+  --fail-bg:#3A1714;
+  --fail-fg:#FF8F85;
+  --warn-bg:#33240C;
+  --warn-fg:#F2B95B;
+  --info-bg:#142540;
+  --info-fg:#8FB4FF;
+  --major-bg:#36200F;
+  --major-fg:#FDBA74;
+  --track:#2B313B;
+  --column:rgba(255,255,255,.03);
+  --scrim:rgba(0,0,0,.5);
+  --toast:rgba(242,244,248,.94);
+  --on-toast:#0B0F19;
+  --log-bg:#06080C;
+  --ring-hole:#151922;
+  --chip-on:#F2F4F8;
+  --on-chip:#0B0F19;
+  --tab-on:rgba(61,91,240,.22);
+  --input:rgba(255,255,255,.06);
+  --shadow:0 12px 32px -14px rgba(0,0,0,.7);
+  --shadow-s:0 4px 14px -6px rgba(0,0,0,.5);
+  --hero: #18214A;
+  --hero-soft: #C3CEFF;
+  --g-blue: #5B9BFF;
+  --g-blue-bg: #16263F;
+  --g-violet: #A78BFA;
+  --g-violet-bg: #251C40;
+  --g-green: #4ADE80;
+  --g-green-bg: #12301D;
+  --g-orange: #FB923C;
+  --g-orange-bg: #36200F;
+  --g-pink: #F472B6;
+  --g-pink-bg: #3A1630;
+  --g-teal: #2DD4BF;
+  --g-teal-bg: #0F2E2B;
+  --g-yellow: #FACC15;
+  --g-yellow-bg: #332A0A;
+  --g-gray: #94A3B8;
+  --g-gray-bg: #1E242E;
+  --g-blue-fg: #9CC0FF;
+  --g-violet-fg: #C9B8FF;
+  --g-green-fg: #86E0A5;
+  --g-orange-fg: #FDBA74;
+  --g-pink-fg: #F9A8D4;
+  --g-teal-fg: #5EEAD4;
+  --g-yellow-fg: #FDE68A;
+  --g-gray-fg: #CBD5E1;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-column: var(--column);
+  --color-line: var(--border);
+  --color-strong: var(--strong);
+  --color-text: var(--text);
+  --color-text2: var(--text2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-inv: var(--inv);
+  --color-on-inv: var(--on-inv);
+  --color-ok: var(--ok);
+  --color-ok-fg: var(--ok-fg);
+  --color-ok-bg: var(--ok-bg);
+  --color-fail: var(--fail);
+  --color-fail-fg: var(--fail-fg);
+  --color-fail-bg: var(--fail-bg);
+  --color-warn: var(--warn);
+  --color-warn-fg: var(--warn-fg);
+  --color-warn-bg: var(--warn-bg);
+  --color-info-fg: var(--info-fg);
+  --color-info-bg: var(--info-bg);
+  --color-major-fg: var(--major-fg);
+  --color-major-bg: var(--major-bg);
+  --color-hist0: var(--hist0);
+  --color-track: var(--track);
+  --color-sel-row: var(--sel-row);
+  --color-scrim: var(--scrim);
+  --color-brand-accent: var(--brand-accent);
+  --color-hero: var(--hero);
+  --color-hero-soft: var(--hero-soft);
+  --color-today: var(--today);
+
+  --color-card-solid: var(--card-solid);
+  --color-soft: var(--soft);
+  --color-hover: var(--hover);
+  --color-glass-line: var(--glass-line);
+
+  --shadow-modal: var(--shadow);
+}
+
+/* Scorrimento: barre sottili, senza frecce, colore del bordo. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--strong) transparent;
+  }
+
+  ::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.6;
+  }
+
+  ::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+}
+
+/* Barre di scorrimento integrate nel design: sottili, discrete, più visibili al passaggio. */
+.scroll-subtle {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  overscroll-behavior: contain;
+}
+
+.scroll-subtle:hover {
+  scrollbar-color: var(--strong) transparent;
+}
+
+/* Board Kanban: colonne vuote o a fine corsa lasciano scorrere la pagina invece di bloccare la rotella. */
+.scroll-subtle.scroll-chain {
+  overscroll-behavior: auto;
+}
+
+.scroll-subtle::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scroll-subtle::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroll-subtle::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background-color: var(--border);
+  background-clip: padding-box;
+}
+
+.scroll-subtle:hover::-webkit-scrollbar-thumb {
+  background-color: var(--strong);
+}
+
+/* Dettatura: microfono che pulsa e barre che si muovono mentre si parla. */
+@keyframes orb-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 26px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes orb-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-dictation {
+    animation: none !important;
+  }
+}

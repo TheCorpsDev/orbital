@@ -1,0 +1,110 @@
+<?php
+
+namespace App\CQRS\Domains\PullRequests\Queries\GetPullRequest;
+
+use App\Models\PullRequest;
+use App\Models\WorkflowRun;
+use Carbon\CarbonImmutable;
+use App\Support\GitHub\DependabotBody;
+use Illuminate\Database\Eloquent\Builder;
+use App\Support\GitHub\GitHubRepositoryClient;
+use TheCorps\LaravelCqrs\Contracts\Interfaces\Queries\QueryHandlerInterface;
+
+/**
+ * Legge da GitHub i dati non salvati (check, file, commenti) e li unisce a quelli locali.
+ */
+class GetPullRequestQueryHandler implements QueryHandlerInterface
+{
+    /**
+     * Crea una nuova istanza.
+     *
+     * @param GitHubRepositoryClient $github Client dei repository.
+     */
+    public function __construct(
+        private GitHubRepositoryClient $github,
+    ) {}
+
+    /**
+     * Esegue la query.
+     *
+     * @param GetPullRequestQuery $query PR richiesta.
+     *
+     * @return array<string, mixed>
+     */
+    public function handle(GetPullRequestQuery $query): array
+    {
+        $pullRequest = PullRequest::with('repository.installation', 'repository.project.groups')->findOrFail($query->pullRequestId);
+        $repository = $pullRequest->repository;
+        $body = $pullRequest->is_dependabot ? DependabotBody::parse($pullRequest->body) : ['release_notes' => [], 'compatibility_badge' => null];
+
+        return [
+            'pull_request' => $pullRequest,
+            'body' => $pullRequest->body,
+            'checks' => array_map($this->check(...), $this->github->checkRuns($repository, $pullRequest->head_sha)),
+            'files' => array_map(fn (array $f) => [
+                'filename' => (string) $f['filename'],
+                'status' => (string) ($f['status'] ?? 'modified'),
+                'additions' => (int) ($f['additions'] ?? 0),
+                'deletions' => (int) ($f['deletions'] ?? 0),
+            ], $this->github->pullRequestFiles($repository, $pullRequest->number)),
+            'comments' => array_map(fn (array $c) => [
+                'id' => (int) $c['id'],
+                'author' => $c['user']['login'] ?? null,
+                'body' => (string) ($c['body'] ?? ''),
+                'created_at' => $c['created_at'] ?? null,
+            ], $this->github->comments($repository, $pullRequest->number)),
+            'release_notes' => $body['release_notes'],
+            'compatibility_badge' => $body['compatibility_badge'],
+            'same_update' => $this->sameUpdate($pullRequest),
+        ];
+    }
+
+    /**
+     * Riga "Controlli" a partire da un check run.
+     *
+     * @param array<string, mixed> $check Check run di GitHub.
+     *
+     * @return array<string, mixed>
+     */
+    private function check(array $check): array
+    {
+        $started = isset($check['started_at']) ? CarbonImmutable::parse($check['started_at']) : null;
+        $completed = isset($check['completed_at']) ? CarbonImmutable::parse($check['completed_at']) : null;
+        $runId = preg_match('#/actions/runs/(\d+)#', (string) ($check['details_url'] ?? ''), $m) === 1
+            ? WorkflowRun::query()->where('github_id', (int) $m[1])->value('id')
+            : null;
+
+        return [
+            'name' => (string) $check['name'],
+            'app' => $check['app']['name'] ?? null,
+            'status' => (string) $check['status'],
+            'conclusion' => $check['conclusion'] ?? null,
+            'duration_seconds' => $started && $completed ? (int) $started->diffInSeconds($completed) : null,
+            'html_url' => $check['html_url'] ?? null,
+            'run_id' => $runId,
+        ];
+    }
+
+    /**
+     * Stessa dipendenza alla stessa versione in altri progetti ("Stesso aggiornamento altrove").
+     *
+     * @param PullRequest $pullRequest PR di riferimento.
+     *
+     * @return list<PullRequest>
+     */
+    private function sameUpdate(PullRequest $pullRequest): array
+    {
+        if (! $pullRequest->is_dependabot || $pullRequest->dependency_name === null) {
+            return [];
+        }
+
+        return PullRequest::query()->open()
+            ->with('repository')
+            ->whereKeyNot($pullRequest->id)
+            ->where('dependency_name', $pullRequest->dependency_name)
+            ->where('dependency_to', $pullRequest->dependency_to)
+            ->whereHas('repository', fn (Builder $q) => $q->visible())
+            ->get()
+            ->all();
+    }
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Orbital">
+  <title>Orbital</title>
+  <rect width="512" height="512" rx="112" fill="#2346D6"/>
+  <g transform="translate(51.2 51.2) scale(8.5333)" fill="none" stroke="#FFFFFF" stroke-width="2.5">
+    <circle cx="24" cy="24" r="19" opacity="0.55"/>
+    <circle cx="24" cy="24" r="11.5"/>
+    <circle cx="24" cy="24" r="5.5" fill="#FFFFFF" stroke="none"/>
+    <circle cx="32.8" cy="16.6" r="3.2" fill="#F2B95B" stroke="none"/>
+    <circle cx="11.8" cy="38.6" r="3" fill="#FFFFFF" stroke="none"/>
+  </g>
+</svg>

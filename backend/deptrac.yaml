@@ -1,0 +1,213 @@
+deptrac:
+  paths:
+    - app/
+
+  exclude_files:
+    - '#vendor/#'
+
+  layers:
+    - name: Controller
+      collectors:
+        - type: classLike
+          value: 'App\\Http\\Controllers\\.*'
+
+    - name: Mcp
+      collectors:
+        - type: classLike
+          value: 'App\\Mcp\\.*'
+
+    - name: CQRSDomain
+      collectors:
+        - type: classLike
+          value: 'App\\CQRS\\Domains\\.*'
+
+    - name: Model
+      collectors:
+        - type: classLike
+          value: 'App\\Models\\.*'
+
+    - name: Resource
+      collectors:
+        - type: classLike
+          value: 'App\\Http\\Resources\\.*'
+
+    - name: Request
+      collectors:
+        - type: classLike
+          value: 'App\\Http\\Requests\\.*'
+
+    - name: Data
+      collectors:
+        - type: classLike
+          value: 'App\\Data\\.*'
+
+    - name: Enum
+      collectors:
+        - type: classLike
+          value: 'App\\Enums\\.*'
+
+    - name: Exception
+      collectors:
+        - type: classLike
+          value: 'App\\Exceptions\\.*'
+
+    - name: Trait
+      collectors:
+        - type: classLike
+          value: 'App\\Traits\\.*'
+
+    - name: Notification
+      collectors:
+        - type: classLike
+          value: 'App\\Notifications\\.*'
+
+    - name: Mail
+      collectors:
+        - type: classLike
+          value: 'App\\Mail\\.*'
+
+    - name: Console
+      collectors:
+        - type: classLike
+          value: 'App\\Console\\.*'
+
+    - name: CQRSContracts
+      collectors:
+        - type: classLike
+          value: 'App\\CQRS\\Contracts\\.*'
+
+    - name: CQRSInfrastructure
+      collectors:
+        - type: classLike
+          value: 'App\\CQRS\\Infrastructure\\.*'
+
+    - name: Job
+      collectors:
+        - type: classLike
+          value: 'App\\Jobs\\.*'
+
+    - name: Event
+      collectors:
+        - type: classLike
+          value: 'App\\Events\\.*'
+
+    - name: Listener
+      collectors:
+        - type: classLike
+          value: 'App\\Listeners\\.*'
+
+    - name: Provider
+      collectors:
+        - type: classLike
+          value: 'App\\Providers\\.*'
+
+  ruleset:
+    Controller:
+      - CQRSDomain
+      - Resource
+      - Request
+      - Data
+      - Enum
+      - Exception
+      - Trait
+
+    # Server MCP: come i controller, passa dal bus CQRS e usa risorse e regole HTTP, mai i modelli.
+    Mcp:
+      - CQRSDomain
+      - Resource
+      - Request
+      - Data
+      - Enum
+      - Exception
+      - Trait
+
+    # Gli attributi dichiarano argomenti del tempo reale (Enum).
+    CQRSContracts:
+      - Enum
+
+    CQRSDomain:
+      - Model
+      - Enum
+      - Data
+      - Exception
+      - Trait
+      - Mail
+      - Notification
+      - CQRSContracts
+      # I comandi accodano lavoro (sincronizzazioni) e segnalano eventi per gli avvisi.
+      - Job
+      - Event
+
+    # Il provider registra gli ascoltatori degli eventi.
+    Provider:
+      - Model
+      - Enum
+      - Event
+      - Listener
+
+    Resource:
+      - Data
+      - Enum
+      - Model
+
+    Data:
+      - Model
+      - Enum
+
+    Model:
+      - Enum
+      - Trait
+
+    Exception:
+      ~
+
+    Enum:
+      ~
+
+    Trait:
+      - Model
+      - Enum
+      - Exception
+
+    Notification:
+      - Model
+      - Enum
+
+    Mail:
+      - Model
+      - Enum
+
+    # Un job è solo il trasporto in coda: esegue un Command tramite il bus.
+    Job:
+      - CQRSDomain
+
+    Event:
+      - Model
+      - Enum
+
+    Listener:
+      - CQRSDomain
+      - Event
+      - Model
+      - Enum
+
+    # Il BroadcastChangesBehavior trasmette l'evento del tempo reale dopo il commit.
+    CQRSInfrastructure:
+      - Job
+      - Model
+      - Enum
+      - CQRSContracts
+      - Event
+
+    Console:
+      - CQRSDomain
+      - Model
+      - Enum
+      - Mail
+      - Notification
+      - Exception
+      - Trait
+
+    Request:
+      - Enum
+      - Model

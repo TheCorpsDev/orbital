@@ -1,0 +1,35 @@
+ARG PHP_BASE_IMAGE=thecorps/projects:orbital-php84-base
+
+FROM composer:latest AS deps
+
+WORKDIR /app
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-autoloader --prefer-dist
+
+# Immagine finale: base PHP pubblicata dal workflow prima di questa build.
+FROM ${PHP_BASE_IMAGE}
+
+COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-app.conf
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/zz-uploads.ini
+
+WORKDIR /var/www/html
+
+COPY --from=deps /app/vendor ./vendor
+COPY backend/ .
+RUN rm -f bootstrap/cache/*.php .env \
+    && composer dump-autoload --no-dev --optimize --no-interaction --no-scripts \
+    && php artisan package:discover --ansi
+
+RUN addgroup -g 1000 orbital && \
+    adduser -u 1000 -G orbital -s /bin/sh -D orbital && \
+    chown -R orbital:orbital /var/www/html
+
+COPY docker/php/entrypoint.prod.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+USER orbital
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["php-fpm"]
+
+EXPOSE 9000

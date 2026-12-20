@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'default_name' => 'Board',
+    'renamed' => 'Board name saved.',
+    'column_created' => 'Column added.',
+    'column_updated' => 'Column updated.',
+    'column_deleted' => 'Column deleted.',
+    'columns_reordered' => 'Column order saved.',
+    'customized' => 'The project now has its own columns.',
+    'reset' => 'The project uses the general columns again.',
+    'inherited' => 'The project uses the general columns: customise it before editing them.',
+    'already_customized' => 'The project already has its own columns.',
+    'not_customized' => 'The project already uses the general columns.',
+    'last_column' => 'A board must have at least one column.',
+    'target_invalid' => 'Choose another column of the same board.',
+    'no_matching_column' => 'This task\'s board has no ":column" column.',
+    'order_mismatch' => 'The order must contain every column of the board exactly once.',
+    'area_default_undeletable' => 'The “Ideas and tasks” area is always there and cannot be deleted.',
+    'area_created' => 'Area created.',
+    'area_updated' => 'Area updated.',
+    'area_deleted' => 'Area deleted.',
+    'reset_area' => 'The area uses the general columns again.',
+    'project_or_area' => 'Choose a project or an area.',
+    'area_no_links' => 'Areas have no repository: no pull requests or issues to link.',
+];

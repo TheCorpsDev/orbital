@@ -1,0 +1,154 @@
+services:
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: orbital_app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/zz-uploads.ini:ro
+    networks:
+      - orbital
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      PHP_OPCACHE_ENABLE: 0
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: orbital_nginx
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8082}:80"
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - orbital
+    depends_on:
+      - app
+
+  mysql:
+    image: mysql:8.0
+    container_name: orbital_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-orbital}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-secret}
+      MYSQL_USER: ${DB_USERNAME:-orbital}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "${DB_PORT:-3307}:3306"
+    networks:
+      - orbital
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p${DB_ROOT_PASSWORD:-secret} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  redis:
+    image: redis:7-alpine
+    container_name: orbital_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - orbital
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+
+  queue:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: orbital_queue
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+    networks:
+      - orbital
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: orbital_scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+    networks:
+      - orbital
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: sh -c "while true; do php artisan schedule:run --verbose --no-interaction && sleep 60; done"
+
+  reverb:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: orbital_reverb
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+    networks:
+      - orbital
+    depends_on:
+      redis:
+        condition: service_started
+    # Server WebSocket del tempo reale: il browser ci arriva da /ws tramite Vite (sviluppo) o nginx.
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: orbital_mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_PORT:-8026}:8025"
+    networks:
+      - orbital
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
+    container_name: orbital_frontend
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "${FRONTEND_PORT:-5175}:5173"
+    networks:
+      - orbital
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+
+networks:
+  orbital:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  redis_data:

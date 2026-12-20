@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'failed' => 'These credentials do not match our records.',
+    'password' => 'The provided password is incorrect.',
+    'throttle' => 'Too many login attempts. Please try again in :seconds seconds.',
+    'invalid_credentials' => 'Incorrect email or password.',
+    'github_state_invalid' => 'The sign-in request has expired. Please try again.',
+    'github_login_failed' => 'Signing in with GitHub failed. Please try again.',
+    'account_not_allowed' => 'The GitHub account :login is not allowed to access Orbital.',
+    'login_code_invalid' => 'The sign-in code is invalid or has expired.',
+    'logged_in' => 'Signed in.',
+    'logged_out' => 'You have signed out of Orbital.',
+    'logged_out_everywhere' => 'You have signed out of Orbital on every device.',
+    'onboarding_completed' => 'Setup completed.',
+    'onboarding_requires_installation' => 'Connect the GitHub App first.',
+    'onboarding_requires_repository' => 'Choose at least one repository to follow.',
+    'two_factor_already_enabled' => 'Two-step verification is already enabled.',
+    'two_factor_not_pending' => 'Generate a new QR code first.',
+    'two_factor_not_enabled' => 'Two-step verification is not enabled.',
+    'two_factor_invalid_code' => 'Invalid code. Check your phone clock and try again.',
+    'two_factor_challenge_expired' => 'Sign-in expired: start again.',
+    'two_factor_enabled' => 'Two-step verification enabled.',
+    'two_factor_disabled' => 'Two-step verification disabled.',
+    'session_revoked' => 'Session closed.',
+];

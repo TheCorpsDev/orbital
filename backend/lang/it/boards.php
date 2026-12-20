@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'default_name' => 'Board',
+    'renamed' => 'Nome della board salvato.',
+    'column_created' => 'Colonna aggiunta.',
+    'column_updated' => 'Colonna aggiornata.',
+    'column_deleted' => 'Colonna eliminata.',
+    'columns_reordered' => 'Ordine delle colonne salvato.',
+    'customized' => 'Il progetto ora ha colonne proprie.',
+    'reset' => 'Il progetto usa di nuovo le colonne generali.',
+    'inherited' => 'Il progetto usa le colonne generali: personalizzalo prima di modificarle.',
+    'already_customized' => 'Il progetto ha già colonne proprie.',
+    'not_customized' => 'Il progetto usa già le colonne generali.',
+    'last_column' => 'Una board deve avere almeno una colonna.',
+    'target_invalid' => 'Scegli un\'altra colonna della stessa board.',
+    'no_matching_column' => 'La board di questo task non ha una colonna «:column».',
+    'order_mismatch' => 'L\'ordine deve contenere tutte le colonne della board esattamente una volta.',
+    'area_default_undeletable' => 'L\'area «Idee e attività» è sempre presente e non si può eliminare.',
+    'area_created' => 'Area creata.',
+    'area_updated' => 'Area aggiornata.',
+    'area_deleted' => 'Area eliminata.',
+    'reset_area' => 'L\'area usa di nuovo le colonne generali.',
+    'project_or_area' => 'Scegli un progetto oppure un\'area.',
+    'area_no_links' => 'Le aree non hanno un repository: niente PR o issue da collegare.',
+];

@@ -1,0 +1,20 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+
+    level: 5
+
+    ignoreErrors:
+        # Eloquent model properties are dynamic — @property docblocks would fix these,
+        # but suppressing at identifier level avoids noise without losing real type errors.
+        - identifier: property.notFound
+        # Eloquent Builder dynamic scopes (e.g. ::role(), ::active())
+        - identifier: method.notFound
+        # Larastan types BelongsTo relations as non-null even though they can be null at runtime.
+        - identifier: nullsafe.neverNull
+
+    # I pattern sopra servono man mano che crescono i Model: non segnalarli se non ancora usati.
+    reportUnmatchedIgnoredErrors: false

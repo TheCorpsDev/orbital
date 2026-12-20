@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'failed' => 'Credenziali non valide.',
+    'password' => 'La password non è corretta.',
+    'throttle' => 'Troppi tentativi di accesso. Riprova tra :seconds secondi.',
+    'invalid_credentials' => 'Email o password non corretti.',
+    'github_state_invalid' => 'La richiesta di accesso è scaduta. Riprova.',
+    'github_login_failed' => 'Accesso con GitHub non riuscito. Riprova.',
+    'account_not_allowed' => 'L\'account GitHub :login non è autorizzato ad accedere a Orbital.',
+    'login_code_invalid' => 'Il codice di accesso non è valido o è scaduto.',
+    'logged_in' => 'Accesso effettuato.',
+    'logged_out' => 'Sei uscito da Orbital.',
+    'logged_out_everywhere' => 'Sei uscito da Orbital su tutti i dispositivi.',
+    'onboarding_completed' => 'Configurazione completata.',
+    'onboarding_requires_installation' => 'Collega prima la GitHub App.',
+    'onboarding_requires_repository' => 'Scegli almeno un repository da seguire.',
+    'two_factor_already_enabled' => 'La verifica in due passaggi è già attiva.',
+    'two_factor_not_pending' => 'Prima genera un nuovo codice QR.',
+    'two_factor_not_enabled' => 'La verifica in due passaggi non è attiva.',
+    'two_factor_invalid_code' => 'Codice non valido. Controlla l\'orario del telefono e riprova.',
+    'two_factor_challenge_expired' => 'L\'accesso è scaduto: ricomincia dall\'inizio.',
+    'two_factor_enabled' => 'Verifica in due passaggi attivata.',
+    'two_factor_disabled' => 'Verifica in due passaggi disattivata.',
+    'session_revoked' => 'Sessione chiusa.',
+];

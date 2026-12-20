@@ -1,0 +1,153 @@
+# Example production Compose file for a server with Docker.
+#
+#   mkdir -p /opt/orbital && cd /opt/orbital
+#   cp compose.example.yml compose.yml
+#   cp .env.example .env            # then fill in the values
+#   cp /path/to/github-app.pem ./github-app.pem   # private key of your GitHub App
+#   docker compose up -d --wait
+#   docker compose exec app php artisan migrate --force
+#
+# The images are built and pushed by .github/workflows/publish-images.yml. To update, pull the new
+# images, recreate the containers and run the migrations again. The `nginx` container only listens
+# on port 80 inside Docker: put a reverse proxy with TLS (Nginx Proxy Manager, Caddy, Traefik...) in
+# front of it, on the network named by PROXY_NETWORK, with WebSocket support enabled (real time on /ws).
+
+name: orbital
+
+x-app: &app
+  image: ${DOCKERHUB_USERNAME:?}/${DOCKERHUB_REPOSITORY:?}:${DOCKERHUB_IMAGE_PREFIX:-orbital}-api-production
+  restart: unless-stopped
+  env_file: .env
+  working_dir: /var/www/html
+  volumes:
+    - app_storage:/var/www/html/storage
+    # Private key of the GitHub App (downloaded from GitHub, never committed).
+    - ./github-app.pem:/var/www/html/storage/app/private/github-app.pem:ro
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+  app:
+    <<: *app
+    container_name: orbital_app
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 60s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+      start_interval: 5s
+
+  queue:
+    <<: *app
+    container_name: orbital_queue
+    command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+      start_interval: 5s
+
+  scheduler:
+    <<: *app
+    container_name: orbital_scheduler
+    command:
+      - sh
+      - -ec
+      - |
+        while true; do
+          php artisan schedule:run --verbose --no-interaction
+          sleep 60
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+      start_interval: 5s
+
+  reverb:
+    <<: *app
+    container_name: orbital_reverb
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 8080) ? 0 : 1);'"]
+      interval: 60s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+      start_interval: 5s
+
+  nginx:
+    image: ${DOCKERHUB_USERNAME:?}/${DOCKERHUB_REPOSITORY:?}:${DOCKERHUB_IMAGE_PREFIX:-orbital}-web-production
+    container_name: orbital_nginx
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [internal, proxy]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1/up/live"]
+      interval: 60s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+      start_interval: 5s
+
+  mysql:
+    image: mysql:8.0
+    container_name: orbital_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?}
+      MYSQL_USER: ${DB_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+  redis:
+    image: redis:7-alpine
+    container_name: orbital_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+
+networks:
+  internal:
+    driver: bridge
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}
+
+volumes:
+  app_storage:
+    name: orbital_app_storage
+  mysql_data:
+    name: orbital_mysql_data
+  redis_data:
+    name: orbital_redis_data

@@ -1,0 +1,15 @@
+.git
+.github
+**/node_modules
+backend/vendor
+backend/.env
+backend/.deptrac.cache
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/storage/framework/testing
+backend/storage/app/private/*
+backend/bootstrap/cache/*.php
+backend/tests
+frontend/src
