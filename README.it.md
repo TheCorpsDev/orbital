@@ -94,7 +94,7 @@ Quando tieni vivi una decina di repository le domande utili sono sempre le stess
   <img src="docs/media/screenshots/desktop-dependabot.webp" width="49%" alt="Centro Dependabot su desktop">
 </p>
 
-<sub>Le schermate mostrano un account dimostrativo con dati inventati.</sub>
+<sub>Le schermate mostrano alcuni progetti pubblici dell'autore, con pull request, aggiornamenti ed esecuzioni CI di esempio.</sub>
 
 ## Tecnologie
 

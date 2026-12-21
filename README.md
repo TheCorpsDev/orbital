@@ -96,7 +96,7 @@ When you keep a dozen repositories alive, the useful questions are always the sa
   <img src="docs/media/screenshots/desktop-dependabot.webp" width="49%" alt="Dependabot center on desktop">
 </p>
 
-<sub>The screenshots show a demo account with fictitious data.</sub>
+<sub>The screenshots show some of the author's public projects, with sample pull requests, updates and CI runs.</sub>
 
 ## Tech stack
 
