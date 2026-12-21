@@ -75,6 +75,29 @@ When you keep a dozen repositories alive, the useful questions are always the sa
 - PWA for iPhone and Android, with a capsule bar on phones and a side bar on tablets and desktops.
 - The design, "A Cristallo", is a glass look in light and dark, documented by a navigable prototype in [`design/prototipo-a/`](design/prototipo-a/).
 
+## Screenshots
+
+### Phone
+
+| Today | Dependabot | Board |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Today"> | <img src="docs/media/screenshots/dark-dependabot.webp" width="240" alt="Dependabot"> | <img src="docs/media/screenshots/dark-board.webp" width="240" alt="Board"> |
+
+| GitHub Actions | Light theme | Light board |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-actions.webp" width="240" alt="GitHub Actions"> | <img src="docs/media/screenshots/light-home.webp" width="240" alt="Light theme"> | <img src="docs/media/screenshots/light-board.webp" width="240" alt="Light board"> |
+
+### Desktop
+
+<img src="docs/media/screenshots/desktop-home.webp" alt="Desktop overview">
+
+<p align="center">
+  <img src="docs/media/screenshots/desktop-board.webp" width="49%" alt="Task board on desktop">
+  <img src="docs/media/screenshots/desktop-dependabot.webp" width="49%" alt="Dependabot center on desktop">
+</p>
+
+<sub>The screenshots show a demo account with fictitious data.</sub>
+
 ## Tech stack
 
 Laravel 13 with [`thecorps/laravel-cqrs`](https://github.com/TheCorpsDev/laravel-cqrs), MySQL 8, Redis and Laravel Reverb on the back end; React 19, Vite, TypeScript, Tailwind 4, TanStack Query and Radix UI on the front end; Docker Compose for local work and production.

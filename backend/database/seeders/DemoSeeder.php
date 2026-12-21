@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Group;
 use App\Models\Issue;
 use App\Enums\CiStatus;
+use App\Enums\TaskType;
 use App\Models\Project;
 use App\Enums\TaskStatus;
 use App\Enums\UpdateType;
@@ -67,7 +68,7 @@ class DemoSeeder extends Seeder
             'worth-split-deploy' => [true, 'Shell', null],
             'whoami-cms-deploy' => [true, 'PHP', null],
             'TheCorpsDev' => [false, null, null],
-            'observability' => [true, 'Shell', null],
+            'infra-logs' => [true, 'Shell', null],
             'spectator' => [false, 'PHP', 'OpenAPI testing for PHP', true],
             'tradeline' => [true, 'TypeScript', null],
             'night-circus' => [true, 'TypeScript', null],
@@ -90,7 +91,7 @@ class DemoSeeder extends Seeder
             ['whoami-cms', 'Open source', 'oooooooooffo', [['eslint', '8.57.0', '9.14.0', 'npm'], ['vite', '5.4.10', '5.4.11', 'npm']]],
             ['orbital', 'Personali', 'ssoooooooooo', [['vite', '5.4.10', '5.4.11', 'npm'], ['@vitejs/plugin-react', '4.3.3', '4.3.4', 'npm']]],
             ['worth-split', 'Open source', 'oooofoooooor', [['typescript', '5.6.2', '5.6.3', 'npm', 'pending']]],
-            ['observability', 'Infrastruttura', 'sssooooooooo', [['actions/checkout', 'v3', 'v4', 'actions']]],
+            ['infra-logs', 'Infrastruttura', 'sssooooooooo', [['actions/checkout', 'v3', 'v4', 'actions']]],
             ['waymark', 'Personali', 'ooooooooooff', []],
         ];
 
@@ -142,7 +143,13 @@ class DemoSeeder extends Seeder
             ->checklist()->createMany([['text' => 'Leggere la guida di migrazione a v4', 'done' => true], ['text' => 'Sistemare le classi rimosse', 'position' => 1]]);
         Task::factory()->for($hubshop)->create(['title' => 'Email di promemoria con Resend', 'status' => TaskStatus::InProgress]);
         Task::factory()->for(Repository::where('name', 'whoami-cms')->first()?->project)->create(['title' => 'Riparare tests.yml su main', 'status' => TaskStatus::InProgress, 'priority' => TaskPriority::High]);
-        Task::factory()->for(Repository::where('name', 'observability')->first()?->project)->create(['title' => 'Dashboard log condivisi', 'status' => TaskStatus::Done, 'completed_at' => now()]);
+        Task::factory()->for(Repository::where('name', 'infra-logs')->first()?->project)->create(['title' => 'Dashboard log condivisi', 'status' => TaskStatus::Done, 'completed_at' => now()]);
+        $orbital = Repository::where('name', 'orbital')->first()?->project;
+        Task::factory()->for($orbital)->create(['title' => 'Notifiche push sul telefono', 'status' => TaskStatus::Review, 'type' => TaskType::Feature])
+            ->checklist()->createMany([['text' => 'Generare le chiavi VAPID', 'done' => true], ['text' => 'Provare su iPhone e Android', 'position' => 1]]);
+        Task::factory()->for($orbital)->create(['title' => 'Filtri salvati nella board', 'type' => TaskType::Feature, 'priority' => TaskPriority::Low]);
+        Task::factory()->for(Repository::where('name', 'worth-split')->first()?->project)->create(['title' => 'Esportare le spese in CSV', 'status' => TaskStatus::InProgress, 'type' => TaskType::Feature]);
+        Task::factory()->for(Repository::where('name', 'waymark')->first()?->project)->create(['title' => 'Rinnovare il certificato del dominio', 'priority' => TaskPriority::High]);
 
         InboxNotification::create(['type' => 'ci', 'event' => NotificationEvent::CiFailedMain, 'title' => 'tests.yml fallita su main', 'repository_id' => Repository::where('name', 'whoami-cms')->value('id'), 'url' => '/actions', 'channels' => ['telegram']]);
         InboxNotification::create(['type' => 'major', 'event' => NotificationEvent::NewMajor, 'title' => 'Major da valutare: eslint 8.57 → 9.14', 'repository_id' => Repository::where('name', 'whoami-cms')->value('id'), 'url' => '/dependabot', 'channels' => []]);
