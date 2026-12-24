@@ -163,45 +163,50 @@ export function RunPage() {
       ) : null}
       <div className="runl">
         <div className="col" style={{ gap: 14 }}>
-          <div className="card gi">
-            <div className="eyebrow" style={{ padding: '14px 16px 6px' }}>{t('run.jobs')}</div>
-            <div className="list">
-              {jobs.map((j) => {
-                const look = CI_LOOK[j.outcome]
-                return (
-                  <button
-                    key={j.id}
-                    type="button"
-                    className={cn('item tight', currentJob?.id === j.id && 'sel')}
-                    onClick={() => {
-                      setJobId(j.id)
-                      setStepNo(null)
-                      setSearch('')
-                    }}
-                  >
-                    <Icon name={look.icon} className={cn(look.text, j.outcome === 'run' && 'spin')} />
-                    <span className={cn('grow', currentJob?.id === j.id && 'b')}>{j.name}</span>
-                    <span className="mono muted sm">{j.outcome === 'skip' ? t('run.skipped') : duration(j.duration_seconds)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div className="card gi">
-            <div className="eyebrow" style={{ padding: '14px 16px 6px' }}>{t('run.stepsOf', { name: currentJob?.name ?? '' })}</div>
-            <div className="list">
-              {steps.map((s) => {
-                const look = CI_LOOK[s.outcome]
-                return (
-                  <button key={s.number} type="button" className={cn('item tight', step?.number === s.number && 'sel')} onClick={() => { setStepNo(s.number); setSearch('') }}>
-                    <Icon name={look.icon} size="s" className={cn(look.text, s.outcome === 'run' && 'spin')} />
-                    <span className={cn('grow sm', step?.number === s.number && 'b')}>{s.name}</span>
-                    <Icon name="right" size="s" className="muted" />
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          {/* Un'esecuzione può non avere job (per esempio con un workflow non valido): niente elenchi vuoti. */}
+          {currentJob ? (
+            <>
+              <div className="card gi">
+                <div className="eyebrow" style={{ padding: '14px 16px 6px' }}>{t('run.jobs')}</div>
+                <div className="list">
+                  {jobs.map((j) => {
+                    const look = CI_LOOK[j.outcome]
+                    return (
+                      <button
+                        key={j.id}
+                        type="button"
+                        className={cn('item tight', currentJob?.id === j.id && 'sel')}
+                        onClick={() => {
+                          setJobId(j.id)
+                          setStepNo(null)
+                          setSearch('')
+                        }}
+                      >
+                        <Icon name={look.icon} className={cn(look.text, j.outcome === 'run' && 'spin')} />
+                        <span className={cn('grow', currentJob?.id === j.id && 'b')}>{j.name}</span>
+                        <span className="mono muted sm">{j.outcome === 'skip' ? t('run.skipped') : duration(j.duration_seconds)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="card gi">
+                <div className="eyebrow" style={{ padding: '14px 16px 6px' }}>{t('run.stepsOf', { name: currentJob.name })}</div>
+                <div className="list">
+                  {steps.map((s) => {
+                    const look = CI_LOOK[s.outcome]
+                    return (
+                      <button key={s.number} type="button" className={cn('item tight', step?.number === s.number && 'sel')} onClick={() => { setStepNo(s.number); setSearch('') }}>
+                        <Icon name={look.icon} size="s" className={cn(look.text, s.outcome === 'run' && 'spin')} />
+                        <span className={cn('grow sm', step?.number === s.number && 'b')}>{s.name}</span>
+                        <Icon name="right" size="s" className="muted" />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </>
+          ) : null}
           <div className="card pad col" style={{ gap: 8 }}>
             <span className="eyebrow">{t('run.artifacts')}</span>
             {r.artifacts.length === 0 ? <span className="muted sm">{t('run.noArtifacts')}</span> : null}
@@ -228,7 +233,9 @@ export function RunPage() {
             </Button>
           </div>
           <div className="log" style={{ maxHeight: phone ? 420 : 560 }} aria-live={r.outcome === 'run' ? 'polite' : undefined}>
-            {log.isPending ? (
+            {!currentJob ? (
+              <div className="ln"><span className="d">{t('run.noJobs')}</span></div>
+            ) : log.isPending ? (
               <div className="ln"><span className="d">{t('run.loadingLog')}</span></div>
             ) : log.isError ? (
               <div className="ln"><span className="e">{t('common.genericError')}</span></div>
