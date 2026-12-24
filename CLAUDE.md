@@ -70,7 +70,7 @@ app/CQRS/Domains/{Domain}/
 
 - Controller in `app/Http/Controllers/Api/V1/{Domain}/`, FormRequest in `app/Http/Requests/Api/V1/{Domain}/`, Resource in `app/Http/Resources/Api/V1/{Domain}/`, eccezioni in `app/Exceptions/{Domain}/`, DTO in `app/Data/{Domain}/`.
 - Pipeline (config `config/cqrs.php`): Command `Logging → Validation → Transaction → Handler`; Query `Logging → Validation → Handler`.
-- `LoggingBehavior` (`app/CQRS/Infrastructure/Pipeline/Behaviors/`) scrive una riga JSON per operazione sul canale di log. `#[Sensitive]` censura una property (token GitHub, chiavi private, segreti webhook); `#[DoNotLog]` esclude l'operazione (health check, sincronizzazioni schedulate ad alta frequenza).
+- `LoggingBehavior` (`app/CQRS/Infrastructure/Pipeline/Behaviors/`) scrive una riga JSON per operazione sul canale di log. `#[Sensitive]` censura una property (token GitHub, chiavi private, segreti webhook); `#[DoNotLog]` esclude l'operazione (health check, sincronizzazioni schedulate ad alta frequenza). Gli errori del database sono registrati con l'SQL e i segnaposto, senza i valori della query.
 - Controller: nessuna DI di handler, sempre `$request->validated()`, sempre facade `CommandBus` / `QueryBus` di `TheCorps\LaravelCqrs\Facades`.
 - **FormRequest** = solo validazione HTTP (presenza, tipo, formato, limiti, enum fissi), **mai query DB**. **CommandValidator** = solo regole di dominio (unicità, transizioni di stato, vincoli tra aggregati).
 - Le chiamate all'API GitHub vivono in servizi dedicati sotto `app/Support/GitHub/`, mai nei controller.
