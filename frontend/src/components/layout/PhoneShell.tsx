@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { NavLink, useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useOverview } from '@/api/projects'
 import { Icon } from '@/components/ui/Icon'
 import { PHONE_TABS } from './navigation'
 import { cn } from '@/lib/utils'
 import { Banners } from './Banners'
+import { PageOutlet } from './PageOutlet'
 import { PeekPage } from './PeekPage'
 import { usePhoneSwipe } from './usePhoneSwipe'
 
@@ -60,7 +61,7 @@ export function PhoneShell() {
         </div>
       ) : null}
       <div className="pswipe" onPointerDown={swipe}>
-        <Outlet />
+        <PageOutlet />
       </div>
       {/* Avvisi (offline, nuova versione) in basso, sopra la barra: in cima finirebbero sotto la status bar, fuori portata */}
       <div className={cn('pbanners', !showTabs && 'notabs')}>

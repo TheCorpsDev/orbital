@@ -20,7 +20,11 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       devOptions: { enabled: false },
-      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Alfabeti che l'app non usa: se un testo li contiene il browser scarica il font al momento.
+        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
+      },
       manifest: {
         name: 'Orbital',
         short_name: 'Orbital',
@@ -53,8 +57,9 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Librerie in un pacchetto separato: cache più lunga tra un rilascio e l'altro.
-        advancedChunks: { groups: [{ name: 'vendor', test: /node_modules/ }] },
+        // Librerie dell'avvio in un pacchetto separato: cache più lunga tra un rilascio e l'altro.
+        // Quelle usate da una sola schermata si scaricano con lei.
+        codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/, tags: ['$initial'] }] },
       },
     },
   },
