@@ -208,6 +208,26 @@ it('non mergia da solo finché un workflow del commit è ancora in corso', funct
     'concluso' => ['completed', true],
 ]);
 
+it('legge tutti i controlli di un commit, anche oltre la prima pagina', function (array $lastPage, int $total, CiStatus $expected) {
+    $passed = ['status' => 'completed', 'conclusion' => 'success'];
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => fn ($request) => Http::response([
+            'total_count' => $total,
+            'check_runs' => str_ends_with($request->url(), '&page=2') ? $lastPage : array_fill(0, 100, $passed),
+        ]),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe($expected);
+})->with([
+    'fallito in seconda pagina' => [[['status' => 'completed', 'conclusion' => 'failure']], 101, CiStatus::Failure],
+    'in corso in seconda pagina' => [[['status' => 'in_progress', 'conclusion' => null]], 101, CiStatus::Pending],
+    'tutti riusciti' => [[['status' => 'completed', 'conclusion' => 'success']], 101, CiStatus::Success],
+    'elenco incompleto' => [[], 101, CiStatus::Pending],
+]);
+
 it('non mergia da solo un aggiornamento di cui non conosce il tipo', function () {
     $this->repository->update(['auto_merge' => true]);
     $payload = prPayload(141, 'Update axios requirement from ^1.7 to ^2.0');
