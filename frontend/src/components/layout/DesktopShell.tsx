@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useLayout } from '@/hooks/useLayout'
 import { SIDEBAR_NEXT, useUi, type SidebarMode } from '@/stores/ui'
 import { Banners } from './Banners'
 import { NotificationsPopover } from './NotificationsPopover'
+import { PageOutlet } from './PageOutlet'
 import { Sidebar } from './Sidebar'
 import { Toolbar } from './Toolbar'
 import { cn } from '@/lib/utils'
@@ -46,7 +47,7 @@ export function DesktopShell() {
         <Toolbar sidebar={sidebar} />
         <main className="content" ref={content} id="content">
           <Banners />
-          <Outlet />
+          <PageOutlet />
         </main>
       </div>
       {notifOpen ? <NotificationsPopover /> : null}

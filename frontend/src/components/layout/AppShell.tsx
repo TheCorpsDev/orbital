@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { preloadPages } from '@/pages/lazyPages'
 import { MergeDialogHost } from '@/components/merge/MergeReadyDialog'
 import { VoiceTaskDialog } from '@/components/tasks/VoiceTaskDialog'
 import { SearchDialog } from '@/components/search/SearchDialog'
@@ -16,6 +18,7 @@ import { PhoneShell } from './PhoneShell'
 export function AppShell() {
   const layout = useLayout()
   useRealtime()
+  useEffect(preloadPages, [])
   return (
     <AppRoot>
       {layout === 'phone' ? <PhoneShell /> : <DesktopShell />}

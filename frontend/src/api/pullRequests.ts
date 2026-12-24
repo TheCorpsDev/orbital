@@ -39,7 +39,8 @@ export function usePullRequests(filters: PullRequestFilters = {}, enabled = true
 
 /** Dettaglio PR. */
 export function usePullRequest(id: number) {
-  return useQuery({ queryKey: ['pull-request', id], queryFn: () => unwrap<PullRequestDetail>(api.get(`/pull-requests/${id}`)) })
+  // 0 = nessuna PR aperta: la barra strumenti lo passa in tutte le altre pagine.
+  return useQuery({ queryKey: ['pull-request', id], enabled: id !== 0, queryFn: () => unwrap<PullRequestDetail>(api.get(`/pull-requests/${id}`)) })
 }
 
 /** Invalida tutto ciò che dipende dalle PR. */
