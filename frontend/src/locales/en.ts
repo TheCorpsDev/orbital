@@ -896,7 +896,7 @@ const en: typeof it = {
     copied: "Log copied",
     loadingLog: "Loading log…",
     noLog: "No lines in this step's log.",
-    noJobs: "This run has no jobs, so there is no log.",
+    noJobs: "This run has no jobs.",
     openGitHub: "Open on GitHub",
     taskTitle: "Fix {{workflow}} on {{branch}}",
   },
