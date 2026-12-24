@@ -56,6 +56,8 @@ export function useWorkflowHealth(groupId?: number) {
 export function useRun(id: number) {
   return useQuery({
     queryKey: ['run', id],
+    // 0 = nessuna esecuzione aperta: la barra strumenti lo passa in tutte le altre pagine.
+    enabled: id !== 0,
     queryFn: () => unwrap<RunDetail>(api.get(`/runs/${id}`)),
     refetchInterval: (query) => (query.state.data && query.state.data.outcome === 'run' ? 10_000 : false),
   })
