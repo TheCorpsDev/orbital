@@ -14,6 +14,8 @@ import type { BoardColumn, InboxNotification, Issue, ProjectSummary, PullRequest
 /** Dati aggregati che alimentano i widget della pagina principale. */
 export interface DashboardData {
   loading: boolean
+  /** Progetti e servizi sono arrivati (o non arriveranno): le schede hanno l'altezza definitiva. */
+  measurable: boolean
   lastSyncedAt: string | null
   projects: ProjectSummary[]
   /** PR di Dependabot aperte. */
@@ -97,6 +99,7 @@ export function useDashboardData(): DashboardData {
     const linked = (monitors.data ?? []).filter((m) => m.project_id !== null && projectIds.has(m.project_id) && !m.missing)
     return {
       loading: overview.isPending,
+      measurable: !overview.isPending && !uptime.isPending && !(uptime.data?.configured && monitors.isPending),
       lastSyncedAt: overview.data?.last_synced_at ?? null,
       projects: overview.data?.projects ?? [],
       openPrs,
@@ -125,5 +128,5 @@ export function useDashboardData(): DashboardData {
       monitors: linked,
       downs: linked.filter((m) => m.status === 'down'),
     }
-  }, [overview.data, overview.isPending, prs.data, brokenRuns.data, failedRuns.data, recent.data, running.data, tasks.data, issues.data, notifications.data, health.data, boards.data, today, uptime.data, monitors.data])
+  }, [overview.data, overview.isPending, prs.data, brokenRuns.data, failedRuns.data, recent.data, running.data, tasks.data, issues.data, notifications.data, health.data, boards.data, today, uptime.data, uptime.isPending, monitors.data, monitors.isPending])
 }

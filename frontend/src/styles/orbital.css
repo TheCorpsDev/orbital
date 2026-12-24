@@ -136,6 +136,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);overflow:hid
 /* pagina principale a widget */
 .dash{position:relative;transition:height .42s cubic-bezier(.2,.9,.25,1);touch-action:pan-y}
 .wdg{position:absolute;left:0;top:0;transition:transform .45s cubic-bezier(.2,.95,.25,1.04),width .42s cubic-bezier(.2,.9,.25,1),height .42s cubic-bezier(.2,.9,.25,1),opacity .25s;will-change:transform;contain:layout style}
+.dash.still,.dash.still .wdg{transition:none}
 .wdg.sizing{transition:transform .45s cubic-bezier(.2,.95,.25,1.04),width .18s ease-out,height .18s ease-out;z-index:15}
 .wdg.drag{transition:none;z-index:30;cursor:grabbing}
 .wdg.drag .wshell{box-shadow:inset 0 1px 0 var(--hi),0 34px 70px -22px rgba(10,15,40,.5),0 0 0 2px var(--accent)}
