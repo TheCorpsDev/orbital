@@ -4,6 +4,7 @@ namespace App\CQRS\Domains\Tasks\Queries\GetBoardTasks;
 
 use App\Models\Task;
 use App\Enums\TaskStatus;
+use App\Enums\TaskPriority;
 use App\Models\BoardColumn;
 use App\Support\Tasks\Boards;
 use App\Support\Tasks\BoardOwner;
@@ -37,15 +38,17 @@ class GetBoardTasksQueryHandler implements QueryHandlerInterface
 
         $visible = $columns->keyBy('id');
         $byCategory = $columns->groupBy(fn (BoardColumn $c) => $c->category->value);
-        $placeOf = fn (Task $t) => $visible->has($t->board_column_id)
+        $placeOf = fn (object $t) => $visible->has($t->board_column_id)
             ? $t->board_column_id
-            : ($byCategory->get($t->status->value)?->first()->id ?? $columns->first()->id);
+            : ($byCategory->get($t->status)?->first()->id ?? $columns->first()->id);
 
+        // Per smistare i task bastano righe semplici: i modelli si creano solo per quelli mostrati.
         $all = TaskFilters::apply(Task::query(), [...$query->filters, 'project_id' => $query->projectId, 'area_id' => $query->areaId])
             ->orderBy('position')->orderBy('id')
-            ->get(['id', 'board_column_id', 'status', 'priority', 'position']);
+            ->toBase()
+            ->get(['id', 'board_column_id', 'status', 'priority']);
         $grouped = $all->groupBy($placeOf)->map(fn ($tasks, int $columnId) => $visible[$columnId]->category === TaskStatus::Todo
-            ? $tasks->sortBy(fn (Task $t) => $t->priority->rank())->values()
+            ? $tasks->sortBy(fn (object $t) => TaskPriority::from($t->priority)->rank())->values()
             : $tasks);
 
         $pages = $columns->mapWithKeys(fn (BoardColumn $c) => [

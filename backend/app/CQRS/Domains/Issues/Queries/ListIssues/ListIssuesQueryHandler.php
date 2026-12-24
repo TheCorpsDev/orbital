@@ -25,7 +25,8 @@ class ListIssuesQueryHandler implements QueryHandlerInterface
         $f = $query->filters;
 
         return Issue::query()
-            ->with('repository.project.groups', 'task:id,title,status,issue_id,pull_request_id')
+            ->withoutBody()
+            ->with('repository.project.groups', 'repository.role', 'task:id,title,status,issue_id,pull_request_id')
             ->whereHas('repository', fn (Builder $q) => $q->visible())
             ->where('state', $f['state'] ?? IssueState::Open->value)
             ->when($query->repositoryId, fn (Builder $q, int $id) => $q->where('repository_id', $id))

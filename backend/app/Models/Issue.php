@@ -6,6 +6,8 @@ use App\Enums\IssueState;
 use Carbon\CarbonImmutable;
 use Database\Factories\IssueFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +65,21 @@ class Issue extends Model
     public function repository(): BelongsTo
     {
         return $this->belongsTo(Repository::class);
+    }
+
+    /**
+     * Tutte le colonne tranne il testo, che gli elenchi non mostrano e che può pesare decine di KB a riga.
+     *
+     * @param Builder<Issue> $query Query da alleggerire.
+     *
+     * @return void
+     */
+    #[Scope]
+    protected function withoutBody(Builder $query): void
+    {
+        $columns = [$this->getKeyName(), ...array_diff($this->getFillable(), ['body'])];
+
+        $query->select(array_map($this->qualifyColumn(...), $columns));
     }
 
     /**

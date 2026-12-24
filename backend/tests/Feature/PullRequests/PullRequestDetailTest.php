@@ -7,6 +7,7 @@ use App\Models\WorkflowRun;
 use Laravel\Sanctum\Sanctum;
 use App\Models\GitHubInstallation;
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\Response;
 
 it('unisce controlli, file, commenti, note di rilascio e stesso aggiornamento altrove', function () {
     configureGitHubApp();
@@ -41,3 +42,41 @@ it('unisce controlli, file, commenti, note di rilascio e stesso aggiornamento al
         ->assertJsonPath('data.compatibility_badge', 'https://dependabot-badges.githubapp.com/badges/compatibility_score?x=1')
         ->assertJsonCount(1, 'data.same_update');
 });
+
+it('legge anche le pagine successive quando i file modificati sono più di cento', function () {
+    configureGitHubApp();
+    Sanctum::actingAs(User::factory()->create());
+    $installation = GitHubInstallation::factory()->create(['github_id' => 55]);
+    $repo = Repository::factory()->followed()->for($installation, 'installation')->create(['full_name' => 'o/r']);
+    $pr = PullRequest::factory()->for($repo)->create(['number' => 7, 'head_sha' => 'abc']);
+    $files = fn (int $from, int $to): array => array_map(fn (int $i): array => ['filename' => "file-{$i}.php"], range($from, $to));
+
+    Http::fake([
+        'api.github.com/app/installations/55/access_tokens' => Http::response(['token' => 'ghs_test'], 201),
+        'api.github.com/repos/o/r/commits/abc/check-runs*' => Http::response(['check_runs' => []]),
+        'api.github.com/repos/o/r/pulls/7/files*page=2*' => Http::response($files(101, 130)),
+        'api.github.com/repos/o/r/pulls/7/files*' => Http::response($files(1, 100)),
+        'api.github.com/repos/o/r/issues/7/comments*' => Http::response([]),
+    ]);
+
+    $this->getJson("/api/v1/pull-requests/{$pr->id}")
+        ->assertOk()
+        ->assertJsonCount(130, 'data.files')
+        ->assertJsonPath('data.files.129.filename', 'file-130.php');
+});
+
+it('segnala l\'errore se una delle letture da GitHub non riesce', function (int $status) {
+    configureGitHubApp();
+    Sanctum::actingAs(User::factory()->create());
+    $installation = GitHubInstallation::factory()->create(['github_id' => 55]);
+    $repo = Repository::factory()->followed()->for($installation, 'installation')->create(['full_name' => 'o/r']);
+    $pr = PullRequest::factory()->for($repo)->create(['number' => 7, 'head_sha' => 'abc']);
+
+    Http::fake([
+        'api.github.com/app/installations/55/access_tokens' => Http::response(['token' => 'ghs_test'], 201),
+        'api.github.com/repos/o/r/pulls/7/files*' => $status === 0 ? Http::failedConnection() : Http::response(['message' => 'x'], $status),
+        'api.github.com/repos/o/r/*' => Http::response([]),
+    ]);
+
+    $this->getJson("/api/v1/pull-requests/{$pr->id}")->assertStatus(Response::HTTP_BAD_GATEWAY);
+})->with(['errore del server' => 500, 'rete assente' => 0]);

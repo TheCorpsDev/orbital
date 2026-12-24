@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Models\Group;
 use App\Enums\CiStatus;
 use App\Enums\UpdateType;
 use App\Models\Repository;
@@ -84,6 +85,23 @@ it('filtra le esecuzioni per esito', function () {
 
     $this->getJson('/api/v1/runs?outcome=fail')->assertJsonCount(1, 'data')->assertJsonPath('data.0.outcome', 'fail');
     $this->getJson('/api/v1/runs?outcome=run')->assertJsonCount(1, 'data');
+});
+
+it('filtra le esecuzioni per repository, progetto e insieme, solo tra i repository seguiti', function () {
+    $group = Group::factory()->create();
+    $this->repo->project->groups()->attach($group);
+    $sibling = Repository::factory()->followed()->create(['project_id' => $this->repo->project_id]);
+    $other = Repository::factory()->followed()->create();
+    $hidden = Repository::factory()->create(['project_id' => $this->repo->project_id]);
+    [$mine, $second, $third] = array_map(fn (Repository $r): int => WorkflowRun::factory()->for($r)->create()->id, [$this->repo, $sibling, $other]);
+    WorkflowRun::factory()->for($hidden)->create();
+    $ids = fn (string $query): array => collect($this->getJson('/api/v1/runs' . $query)->assertOk()->json('data'))->pluck('id')->sort()->values()->all();
+
+    expect($ids(''))->toBe([$mine, $second, $third])
+        ->and($ids("?repository_id={$this->repo->id}"))->toBe([$mine])
+        ->and($ids("?repository_id={$hidden->id}"))->toBe([])
+        ->and($ids("?project_id={$this->repo->project_id}"))->toBe([$mine, $second])
+        ->and($ids("?group_id={$group->id}"))->toBe([$mine, $second]);
 });
 
 it('con latest restituisce solo i workflow la cui ultima esecuzione sul branch principale è fallita', function () {

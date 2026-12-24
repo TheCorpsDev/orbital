@@ -22,6 +22,9 @@ final class Pagination
     /** Esecuzioni mostrate nella cronologia delle schede progetto. */
     public const int RUN_HISTORY = 12;
 
+    /** Repository letti insieme per la cronologia: SQLite unisce al massimo 500 query. */
+    public const int RUN_HISTORY_CHUNK = 200;
+
     /** Elementi massimi restituiti da un elenco (PR, esecuzioni, issue). */
     public const int LIST_MAX = 200;
 
