@@ -186,6 +186,28 @@ it('non mergia da solo un commit nuovo con la CI ancora in corso', function () {
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/merge'));
 });
 
+it('non mergia da solo finché un workflow del commit è ancora in corso', function (string $status, bool $merges) {
+    // Tra un job e il successivo tutti i controlli creati finora sono verdi, ma il workflow non è finito.
+    $this->repository->update(['auto_merge' => true]);
+    $run = ['id' => 10, 'workflow_id' => 3, 'name' => 'Tests', 'path' => '.github/workflows/tests.yml', 'run_number' => 78, 'event' => 'pull_request',
+        'status' => $status, 'conclusion' => $status === 'completed' ? 'success' : null, 'head_branch' => 'dependabot/npm_and_yarn/axios', 'head_sha' => 'sha141',
+        'html_url' => 'https://github.com/o/r/actions/runs/10', 'run_started_at' => '2026-11-03T11:00:00Z', 'updated_at' => '2026-11-03T11:01:00Z'];
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/actions/runs*' => Http::response(['workflow_runs' => [$run]]),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+        'api.github.com/repos/o/r/git/refs/*' => Http::response([], 204),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(Http::recorded(fn ($request) => str_ends_with($request->url(), '/pulls/141/merge')))->toHaveCount($merges ? 1 : 0);
+})->with([
+    'in corso' => ['in_progress', false],
+    'in coda' => ['queued', false],
+    'concluso' => ['completed', true],
+]);
+
 it('non mergia da solo un aggiornamento di cui non conosce il tipo', function () {
     $this->repository->update(['auto_merge' => true]);
     $payload = prPayload(141, 'Update axios requirement from ^1.7 to ^2.0');

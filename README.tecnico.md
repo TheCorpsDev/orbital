@@ -53,7 +53,7 @@ docker compose exec frontend npm run lint
 docker compose exec frontend npm run build
 ```
 
-Test: 352 (Pest). PHPStan livello 5 e Deptrac senza errori.
+Test: 355 (Pest). PHPStan livello 5 e Deptrac senza errori.
 
 ## Comandi Artisan
 

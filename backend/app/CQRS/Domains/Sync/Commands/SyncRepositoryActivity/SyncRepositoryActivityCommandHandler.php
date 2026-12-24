@@ -194,7 +194,11 @@ class SyncRepositoryActivityCommandHandler implements CommandHandlerInterface
             return;
         }
 
-        $ready = $repository->pullRequests()->open()->where('is_dependabot', true)->get()
+        // GitHub crea i controlli di un job solo quando parte: finché un workflow del commit non è finito,
+        // i controlli tutti verdi non bastano.
+        $running = $repository->workflowRuns()->where('status', '!=', WorkflowRun::STATUS_COMPLETED)->pluck('head_sha')->all();
+
+        $ready = $repository->pullRequests()->open()->where('is_dependabot', true)->whereNotIn('head_sha', $running)->get()
             ->filter(fn (PullRequest $pr) => $pr->isReadyToMerge() && $pr->update_type !== null && ! $pr->is_draft);
 
         foreach ($ready as $pullRequest) {
