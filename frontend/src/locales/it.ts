@@ -896,6 +896,7 @@ const it = {
     copied: "Log copiato",
     loadingLog: "Carico il log…",
     noLog: "Nessuna riga nel log di questo step.",
+    noJobs: "Questa esecuzione non ha job, quindi non c'è nessun log.",
     openGitHub: "Apri su GitHub",
     taskTitle: "Sistemare {{workflow}} su {{branch}}",
   },
