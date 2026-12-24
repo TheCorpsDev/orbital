@@ -158,6 +158,8 @@ export interface ProjectSummary {
   ready_prs: number
   major_prs: number
   open_issues: number
+  /** Task non ancora chiusi. */
+  open_tasks: number
   ci: ProjectCi
   workflow: string | null
   failed_run_id: number | null
@@ -509,6 +511,14 @@ export interface BoardColumnTasks {
   color: GroupColor | null
   total: number
   tasks: Task[]
+}
+
+/** Riepilogo dei task per la Panoramica: i conteggi sono su tutti i task, le righe solo le prime di ogni stato. */
+export interface TaskSummary {
+  counts: Record<TaskStatus, number>
+  tasks: Record<TaskStatus, Task[]>
+  /** Task da fare, dal più urgente. */
+  next: Task[]
 }
 
 /** File allegato a un task; url è un link firmato a tempo (anteprima o download senza token). */

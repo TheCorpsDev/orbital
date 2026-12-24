@@ -10,7 +10,6 @@ use App\Support\Tasks\Boards;
 use App\Support\Tasks\BoardOwner;
 use App\Support\Tasks\TaskGroups;
 use App\Support\Tasks\TaskFilters;
-use Illuminate\Database\Eloquent\Builder;
 use TheCorps\LaravelCqrs\Contracts\Interfaces\Queries\QueryHandlerInterface;
 
 /**
@@ -56,8 +55,7 @@ class GetBoardTasksQueryHandler implements QueryHandlerInterface
         ]);
 
         $loaded = Task::query()
-            ->with(['project.groups', 'area', 'pullRequest:id,number,title,state,ci_status', 'issue:id,number,title'])
-            ->withCount(['checklist', 'checklist as checklist_done_count' => fn (Builder $q) => $q->where('done', true)])
+            ->withCardData()
             ->whereKey($pages->flatten()->all())
             ->get()
             ->keyBy('id');

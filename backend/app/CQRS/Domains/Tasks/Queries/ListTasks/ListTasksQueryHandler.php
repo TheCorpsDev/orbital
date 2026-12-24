@@ -25,12 +25,7 @@ class ListTasksQueryHandler implements QueryHandlerInterface
     {
         $f = $query->filters;
 
-        $query = TaskFilters::apply(
-            Task::query()
-                ->with(['project.groups', 'area', 'pullRequest:id,number,title,state,ci_status', 'issue:id,number,title'])
-                ->withCount(['checklist', 'checklist as checklist_done_count' => fn (Builder $q) => $q->where('done', true)]),
-            $f,
-        );
+        $query = TaskFilters::apply(Task::query()->withCardData(), $f);
 
         $tasks = $query->orderBy('status')->orderBy('position')->orderBy('id')
             ->when(isset($f['limit']), fn (Builder $q) => $q->offset((int) ($f['offset'] ?? 0))->limit((int) $f['limit']))

@@ -5,11 +5,11 @@ import { useNotifications } from '@/api/notifications'
 import { useOverview } from '@/api/projects'
 import { usePullRequests } from '@/api/pullRequests'
 import { useRuns, useWorkflowHealth } from '@/api/runs'
-import { useTasks } from '@/api/tasks'
+import { useTaskSummary } from '@/api/tasks'
 import { useUptimeKuma, useUptimeMonitors } from '@/api/uptime'
 import { useToday } from '@/hooks/useToday'
 import { TASK_STATUSES } from '@/types/api'
-import type { BoardColumn, InboxNotification, Issue, ProjectSummary, PullRequest, Task, TaskPriority, TaskStatus, UptimeMonitor, WorkflowHealth, WorkflowRun } from '@/types/api'
+import type { BoardColumn, InboxNotification, Issue, ProjectSummary, PullRequest, Task, TaskStatus, UptimeMonitor, WorkflowHealth, WorkflowRun } from '@/types/api'
 
 /** Dati aggregati che alimentano i widget della pagina principale. */
 export interface DashboardData {
@@ -28,12 +28,12 @@ export interface DashboardData {
   failedToday: number
   recentRuns: WorkflowRun[]
   runningCount: number
-  tasks: Task[]
-  doing: Task[]
-  /** Task in revisione. */
-  review: Task[]
-  /** Quanti task in ogni stato, per la barra divisa del widget Task in corso. */
+  /** Primi task di ogni stato, nell'ordine della board: per i numeri si usa `byStatus`. */
+  tasks: Record<TaskStatus, Task[]>
+  /** Quanti task in ogni stato. */
   byStatus: Record<TaskStatus, number>
+  /** Quanti task in tutto. */
+  taskTotal: number
   /** Task chiusi: fatti o rilasciati. */
   closed: number
   /** Percentuale di task chiusi sul totale. */
@@ -60,8 +60,8 @@ export interface DashboardData {
   downs: UptimeMonitor[]
 }
 
-/** Ordine di urgenza delle priorità, per i task da proporre. */
-const URGENCY: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 }
+/** Lo stesso valore per ogni stato dei task, finché il riepilogo non arriva. */
+const everyStatus = <T,>(value: T) => Object.fromEntries(TASK_STATUSES.map((s) => [s, value])) as Record<TaskStatus, T>
 
 /** Raccoglie in un posto solo i dati della panoramica, così ogni widget resta una funzione dei dati. */
 export function useDashboardData(): DashboardData {
@@ -73,7 +73,7 @@ export function useDashboardData(): DashboardData {
   const failedRuns = useRuns({ outcome: 'fail', limit: 100 })
   const recent = useRuns({ limit: 12 })
   const running = useRuns({ outcome: 'run', limit: 50 })
-  const tasks = useTasks({})
+  const tasks = useTaskSummary()
   const issues = useIssues({})
   const notifications = useNotifications('all')
   const health = useWorkflowHealth()
@@ -88,9 +88,9 @@ export function useDashboardData(): DashboardData {
     const failed = brokenRuns.data ?? []
     // «Fallite oggi» conta ogni esecuzione fallita iniziata oggi, anche se poi il workflow è tornato verde.
     const failedToday = failedAll.filter((r) => r.started_at !== null && new Date(r.started_at).toDateString() === today).length
-    const taskList = tasks.data ?? []
-    const closed = taskList.filter((t) => t.status === 'done' || t.status === 'released').length
-    const byStatus = Object.fromEntries(TASK_STATUSES.map((s) => [s, taskList.filter((t) => t.status === s).length])) as Record<TaskStatus, number>
+    const byStatus = tasks.data?.counts ?? everyStatus(0)
+    const taskTotal = TASK_STATUSES.reduce((sum, s) => sum + byStatus[s], 0)
+    const closed = byStatus.done + byStatus.released
     const healthList = [...(health.data ?? [])].sort((a, b) => (a.success_rate ?? 100) - (b.success_rate ?? 100))
     const rated = healthList.filter((h) => h.success_rate !== null)
     const projectIds = new Set((overview.data?.projects ?? []).map((p) => p.id))
@@ -107,15 +107,12 @@ export function useDashboardData(): DashboardData {
       failedToday,
       recentRuns: recent.data ?? [],
       runningCount: (running.data ?? []).length,
-      tasks: taskList,
-      doing: taskList.filter((t) => t.status === 'in_progress'),
-      review: taskList.filter((t) => t.status === 'review'),
+      tasks: tasks.data?.tasks ?? everyStatus<Task[]>([]),
       byStatus,
+      taskTotal,
       closed,
-      doneRate: taskList.length ? Math.round((closed / taskList.length) * 100) : 0,
-      nextUp: taskList
-        .filter((t) => t.status === 'todo')
-        .sort((a, b) => URGENCY[a.priority] - URGENCY[b.priority] || a.position - b.position || a.id - b.id),
+      doneRate: taskTotal ? Math.round((closed / taskTotal) * 100) : 0,
+      nextUp: tasks.data?.next ?? [],
       freeIssues: (issues.data ?? []).filter((i) => !i.task),
       allIssues: issues.data ?? [],
       notifications: notifications.data?.items ?? [],
