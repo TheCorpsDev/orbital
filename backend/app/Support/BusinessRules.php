@@ -151,6 +151,9 @@ final class BusinessRules
     /** Giorni dell'uptime lungo (e dello storico dei controlli conservato). */
     public const int UPTIME_WINDOW_DAYS = 30;
 
+    /** Secondi in cui l'uptime lungo resta in cache. */
+    public const int UPTIME_WINDOW_CACHE_SECONDS = 300;
+
     /** Ore dell'uptime breve. */
     public const int UPTIME_RECENT_HOURS = 24;
 

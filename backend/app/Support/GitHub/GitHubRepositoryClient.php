@@ -246,6 +246,72 @@ class GitHubRepositoryClient
     }
 
     /**
+     * Controlli, file e commenti di una PR, chiesti a GitHub in parallelo.
+     *
+     * @param Repository $repository Repository della PR.
+     * @param int $number Numero della PR.
+     * @param string $sha Ultimo commit della PR.
+     *
+     * @return array{checks: list<array<string, mixed>>, files: list<array<string, mixed>>, comments: list<array<string, mixed>>}
+     */
+    public function pullRequestActivity(Repository $repository, int $number, string $sha): array
+    {
+        $base = "/repos/{$repository->full_name}";
+        $page = ['per_page' => Pagination::GITHUB_PER_PAGE];
+        $responses = $this->pool($repository, [
+            'checks' => ["{$base}/commits/{$sha}/check-runs", $page],
+            'files' => ["{$base}/pulls/{$number}/files", $page],
+            'comments' => ["{$base}/issues/{$number}/comments", $page],
+        ]);
+
+        return [
+            'checks' => array_values((array) $responses['checks']->json('check_runs', [])),
+            'files' => $this->paginate($repository, "{$base}/pulls/{$number}/files", [], $responses['files']),
+            'comments' => $this->paginate($repository, "{$base}/issues/{$number}/comments", [], $responses['comments']),
+        ];
+    }
+
+    /**
+     * Job e artefatti di un'esecuzione, chiesti a GitHub in parallelo.
+     *
+     * @param Repository $repository Repository dell'esecuzione.
+     * @param int $runId Identificativo dell'esecuzione su GitHub.
+     *
+     * @return array{jobs: list<array<string, mixed>>, artifacts: list<array<string, mixed>>}
+     */
+    public function runDetails(Repository $repository, int $runId): array
+    {
+        $base = "/repos/{$repository->full_name}/actions/runs/{$runId}";
+        $responses = $this->pool($repository, [
+            'jobs' => ["{$base}/jobs", ['per_page' => Pagination::GITHUB_PER_PAGE]],
+            'artifacts' => ["{$base}/artifacts"],
+        ]);
+
+        return [
+            'jobs' => array_values((array) $responses['jobs']->json('jobs', [])),
+            'artifacts' => array_values((array) $responses['artifacts']->json('artifacts', [])),
+        ];
+    }
+
+    /**
+     * Più letture in parallelo, tutte necessarie: se una non riesce l'errore è quello delle letture singole.
+     *
+     * @param Repository $repository Repository da leggere.
+     * @param array<string, array{0: string, 1?: array<string, mixed>}> $requests Nome => [percorso, parametri].
+     *
+     * @return array<string, Response>
+     */
+    private function pool(Repository $repository, array $requests): array
+    {
+        $responses = $this->app->poolForInstallation($repository->installation->github_id, $requests);
+
+        return array_map(
+            fn (?Response $response): Response => $this->call(fn () => $response ?? throw new ConnectionException),
+            $responses,
+        );
+    }
+
+    /**
      * Avvisi Dependabot aperti; null se l'app non ha il permesso o gli avvisi sono disattivati.
      *
      * @param Repository $repository Repository da leggere.
@@ -258,47 +324,6 @@ class GitHubRepositoryClient
             ->get("/repos/{$repository->full_name}/dependabot/alerts", ['state' => 'open', 'per_page' => Pagination::GITHUB_PER_PAGE]));
 
         return $response ? count((array) $response->json()) : null;
-    }
-
-    /**
-     * Check run di un commit, con nome, app, stato e durata.
-     *
-     * @param Repository $repository Repository del commit.
-     * @param string $sha Commit.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function checkRuns(Repository $repository, string $sha): array
-    {
-        return array_values((array) $this->call(fn () => $this->http($repository)
-            ->get("/repos/{$repository->full_name}/commits/{$sha}/check-runs", ['per_page' => Pagination::GITHUB_PER_PAGE]))
-            ->json('check_runs', []));
-    }
-
-    /**
-     * File cambiati da una pull request.
-     *
-     * @param Repository $repository Repository della PR.
-     * @param int $number Numero della PR.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function pullRequestFiles(Repository $repository, int $number): array
-    {
-        return $this->paginate($repository, "/repos/{$repository->full_name}/pulls/{$number}/files", []);
-    }
-
-    /**
-     * Commenti di una issue o pull request.
-     *
-     * @param Repository $repository Repository.
-     * @param int $number Numero della issue o PR.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function comments(Repository $repository, int $number): array
-    {
-        return $this->paginate($repository, "/repos/{$repository->full_name}/issues/{$number}/comments", []);
     }
 
     /**
@@ -415,21 +440,6 @@ class GitHubRepositoryClient
     }
 
     /**
-     * Artefatti di un'esecuzione.
-     *
-     * @param Repository $repository Repository.
-     * @param int $runId Identificativo GitHub dell'esecuzione.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function runArtifacts(Repository $repository, int $runId): array
-    {
-        return array_values((array) $this->call(fn () => $this->http($repository)
-            ->get("/repos/{$repository->full_name}/actions/runs/{$runId}/artifacts"))
-            ->json('artifacts', []));
-    }
-
-    /**
      * Log testuale di un job (GitHub risponde con un redirect al file).
      *
      * Null quando GitHub non ha il log: job ancora in corso, log scaduto o cancellato.
@@ -491,16 +501,18 @@ class GitHubRepositoryClient
      * @param Repository $repository Repository di destinazione.
      * @param string $path Percorso dell'API.
      * @param array<string, mixed> $query Parametri aggiuntivi.
+     * @param Response|null $first Prima pagina, se è già stata letta.
      *
      * @return list<array<string, mixed>>
      */
-    private function paginate(Repository $repository, string $path, array $query): array
+    private function paginate(Repository $repository, string $path, array $query, ?Response $first = null): array
     {
         $items = [];
 
         for ($page = 1; $page <= Pagination::GITHUB_MAX_PAGES; $page++) {
-            $batch = (array) $this->call(fn () => $this->http($repository)
-                ->get($path, [...$query, 'per_page' => Pagination::GITHUB_PER_PAGE, 'page' => $page]))->json();
+            $response = $page === 1 && $first !== null ? $first : $this->call(fn () => $this->http($repository)
+                ->get($path, [...$query, 'per_page' => Pagination::GITHUB_PER_PAGE, 'page' => $page]));
+            $batch = (array) $response->json();
             array_push($items, ...array_values($batch));
 
             if (count($batch) < Pagination::GITHUB_PER_PAGE) {

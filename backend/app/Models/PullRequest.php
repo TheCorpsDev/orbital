@@ -112,6 +112,21 @@ class PullRequest extends Model
     }
 
     /**
+     * Tutte le colonne tranne il testo, che gli elenchi non mostrano e che può pesare decine di KB a riga.
+     *
+     * @param Builder<PullRequest> $query Query da alleggerire.
+     *
+     * @return void
+     */
+    #[Scope]
+    protected function withoutBody(Builder $query): void
+    {
+        $columns = [$this->getKeyName(), ...array_diff($this->getFillable(), ['body'])];
+
+        $query->select(array_map($this->qualifyColumn(...), $columns));
+    }
+
+    /**
      * Pronta al merge in blocco: Dependabot, CI verde, patch o minor.
      *
      * @return bool

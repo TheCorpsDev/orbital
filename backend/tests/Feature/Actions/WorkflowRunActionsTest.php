@@ -147,6 +147,21 @@ it('calcola la salute dei workflow con i falliti in cima', function () {
         ->assertJsonPath('data.1.success_rate', 100);
 });
 
+it('nella salute dei workflow conta solo i conclusi degli ultimi 30 giorni e mostra l\'ultima esecuzione', function () {
+    $moment = now()->subHour();
+    WorkflowRun::factory()->for($this->repo)->failed()->create(['workflow_name' => 'tests.yml', 'run_started_at' => now()->subDays(31)]);
+    WorkflowRun::factory()->for($this->repo)->create(['workflow_name' => 'tests.yml', 'conclusion' => 'cancelled', 'run_started_at' => now()->subDay()]);
+    WorkflowRun::factory()->for($this->repo)->failed()->create(['workflow_name' => 'tests.yml', 'run_started_at' => $moment]);
+    // Partita nello stesso secondo della precedente: vale la più nuova.
+    $latest = WorkflowRun::factory()->for($this->repo)->create(['workflow_name' => 'tests.yml', 'run_started_at' => $moment]);
+    $running = WorkflowRun::factory()->for($this->repo)->running()->create(['workflow_name' => 'nightly.yml', 'run_started_at' => now()]);
+
+    $health = collect($this->getJson('/api/v1/runs/health')->assertOk()->assertJsonCount(2, 'data')->json('data'))->keyBy('workflow');
+
+    expect($health['tests.yml'])->toMatchArray(['outcome' => 'ok', 'latest_run_id' => $latest->id, 'success_rate' => 50])
+        ->and($health['nightly.yml'])->toMatchArray(['outcome' => 'run', 'latest_run_id' => $running->id, 'success_rate' => null]);
+});
+
 it('riesegue in blocco e tiene registrate le esecuzioni già ripartite se GitHub fallisce su una successiva', function () {
     $first = WorkflowRun::factory()->for($this->repo)->failed()->create();
     $second = WorkflowRun::factory()->for($this->repo)->failed()->create();

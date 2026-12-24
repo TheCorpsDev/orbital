@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\WorkflowRun;
 use App\Support\Pagination;
 use Illuminate\Support\Collection;
+use Illuminate\Database\Query\Builder;
 
 /**
  * Calcoli condivisi tra Panoramica e Dettaglio progetto sullo stato della CI.
@@ -13,33 +14,69 @@ use Illuminate\Support\Collection;
 final class ProjectStats
 {
     /**
-     * Ultima esecuzione sul branch principale (lo stato "CI" del progetto).
+     * Ultima esecuzione sul branch principale di ogni repository (lo stato "CI" del progetto), con due sole query.
      *
-     * @param Repository $repository Repository da esaminare.
+     * @param list<int> $repositoryIds Repository da esaminare.
      *
-     * @return WorkflowRun|null
+     * @return Collection<int, WorkflowRun> Esecuzioni per id del repository; manca chi non ne ha.
      */
-    public static function latestDefaultBranchRun(Repository $repository): ?WorkflowRun
+    public static function latestDefaultBranchRuns(array $repositoryIds): Collection
     {
-        return $repository->workflowRuns()
-            ->where('head_branch', $repository->default_branch)
+        $latest = WorkflowRun::query()->select('id')
+            ->whereColumn('repository_id', 'repositories.id')
+            ->whereColumn('head_branch', 'repositories.default_branch')
             ->orderByDesc('run_started_at')
-            ->first();
+            ->limit(1);
+
+        $ids = Repository::query()->toBase()->whereIn('id', $repositoryIds)->selectSub($latest, 'latest_run_id')->pluck('latest_run_id')->filter();
+
+        return WorkflowRun::query()->whereKey($ids->all())->get()->keyBy('repository_id')->toBase();
     }
 
     /**
-     * Esiti delle ultime esecuzioni, dalla più vecchia alla più recente (barre della cronologia).
+     * Esiti delle ultime esecuzioni di ogni progetto, dalla più vecchia alla più recente (barre della cronologia).
      *
-     * @param Repository $repository Repository da esaminare.
+     * Legge solo le ultime esecuzioni di ogni repository, unite in una query: classificarle tutte con una
+     * funzione finestra costringerebbe il database a riordinare l'intera tabella a ogni apertura della Panoramica.
+     *
+     * @param array<int, int> $projectIds Id del progetto per id del repository.
+     *
+     * @return array<int, list<string>> Esiti per id del progetto; manca chi non ha esecuzioni.
+     */
+    public static function histories(array $projectIds): array
+    {
+        $runs = collect();
+
+        foreach (array_chunk(array_keys($projectIds), Pagination::RUN_HISTORY_CHUNK) as $repositoryIds) {
+            $queries = array_map(fn (int $id): Builder => WorkflowRun::query()->toBase()
+                ->where('repository_id', $id)
+                ->orderByDesc('run_started_at')
+                ->limit(Pagination::RUN_HISTORY)
+                ->select('repository_id', 'status', 'conclusion', 'run_started_at'), $repositoryIds);
+            $first = array_shift($queries);
+
+            $runs = $runs->concat(array_reduce($queries, fn (Builder $all, Builder $query): Builder => $all->unionAll($query), $first)->get());
+        }
+
+        return $runs->groupBy(fn (object $run): int => $projectIds[$run->repository_id])
+            ->map(fn (Collection $items): array => self::padded($items->sortByDesc('run_started_at')
+                ->take(Pagination::RUN_HISTORY)
+                ->reverse()
+                ->map(fn (object $run): string => WorkflowRun::outcomeOf($run->status, $run->conclusion))
+                ->values()
+                ->all()))
+            ->all();
+    }
+
+    /**
+     * Riempie la cronologia a sinistra fino al numero di barre del design.
+     *
+     * @param list<string> $outcomes Esiti dal più vecchio al più recente.
      *
      * @return list<string>
      */
-    public static function history(Repository $repository): array
+    public static function padded(array $outcomes): array
     {
-        /** @var Collection<int, WorkflowRun> $runs */
-        $runs = $repository->workflowRuns()->orderByDesc('run_started_at')->limit(Pagination::RUN_HISTORY)->get();
-        $outcomes = $runs->reverse()->map(fn (WorkflowRun $run) => $run->outcome())->values()->all();
-
         return [...array_fill(0, Pagination::RUN_HISTORY - count($outcomes), 'skip'), ...$outcomes];
     }
 
@@ -79,20 +116,5 @@ final class ProjectStats
         }
 
         return 'none';
-    }
-
-    /**
-     * Ultime esecuzioni di più repository insieme (per la striscia della Panoramica).
-     *
-     * @param list<int> $repositoryIds Repository del progetto.
-     *
-     * @return list<string>
-     */
-    public static function historyOf(array $repositoryIds): array
-    {
-        $runs = WorkflowRun::query()->whereIn('repository_id', $repositoryIds)->orderByDesc('run_started_at')->limit(Pagination::RUN_HISTORY)->get();
-        $outcomes = $runs->reverse()->map(fn (WorkflowRun $run) => $run->outcome())->values()->all();
-
-        return [...array_fill(0, Pagination::RUN_HISTORY - count($outcomes), 'skip'), ...$outcomes];
     }
 }

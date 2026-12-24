@@ -31,16 +31,17 @@ class GetWorkflowRunQueryHandler implements QueryHandlerInterface
     public function handle(GetWorkflowRunQuery $query): array
     {
         $run = WorkflowRun::with('repository.installation', 'repository.project.groups')->findOrFail($query->runId);
+        ['jobs' => $jobs, 'artifacts' => $artifacts] = $this->github->runDetails($run->repository, $run->github_id);
 
         return [
             'run' => $run,
-            'jobs' => array_map(JobMapper::job(...), $this->github->runJobs($run->repository, $run->github_id)),
+            'jobs' => array_map(JobMapper::job(...), $jobs),
             'artifacts' => array_map(fn (array $a) => [
                 'id' => (int) $a['id'],
                 'name' => (string) $a['name'],
                 'size_bytes' => (int) ($a['size_in_bytes'] ?? 0),
                 'expired' => (bool) ($a['expired'] ?? false),
-            ], $this->github->runArtifacts($run->repository, $run->github_id)),
+            ], $artifacts),
         ];
     }
 }

@@ -2,9 +2,11 @@
 
 namespace App\CQRS\Domains\Actions\Queries\ListWorkflowRuns;
 
+use App\Models\Repository;
 use App\Models\WorkflowRun;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use TheCorps\LaravelCqrs\Contracts\Interfaces\Queries\QueryHandlerInterface;
 
 /**
@@ -26,12 +28,16 @@ class ListWorkflowRunsQueryHandler implements QueryHandlerInterface
     {
         $f = $query->filters;
 
+        // Gli id a parte: con la condizione sui repository dentro la query MySQL riordinerebbe tutte le esecuzioni.
+        $repositoryIds = Repository::visible()
+            ->when($query->repositoryId, fn (Builder $q, int $id) => $q->whereKey($id))
+            ->when($query->projectId, fn (Builder $q, int $id) => $q->where('project_id', $id))
+            ->when($query->groupId, fn (Builder $q, int $id) => $q->whereHas('project.groups', fn (Builder $g) => $g->whereKey($id)))
+            ->pluck('id');
+
         return WorkflowRun::query()
-            ->with('repository.project.groups')
-            ->whereHas('repository', fn (Builder $q) => $q->visible())
-            ->when($query->repositoryId, fn (Builder $q, int $id) => $q->where('repository_id', $id))
-            ->when($query->projectId, fn (Builder $q, int $id) => $q->whereHas('repository', fn (Builder $r) => $r->where('project_id', $id)))
-            ->when($query->groupId, fn (Builder $q, int $id) => $q->whereHas('repository.project.groups', fn (Builder $g) => $g->whereKey($id)))
+            ->with('repository.project.groups', 'repository.role')
+            ->whereIn('repository_id', $repositoryIds)
             ->when(($f['outcome'] ?? null) === 'ok', fn (Builder $q) => $q->where('conclusion', WorkflowRun::CONCLUSION_SUCCESS))
             ->when(($f['outcome'] ?? null) === 'fail', fn (Builder $q) => $q->whereIn('conclusion', WorkflowRun::FAILED_CONCLUSIONS))
             ->when(($f['outcome'] ?? null) === 'run', fn (Builder $q) => $q->where('status', '!=', WorkflowRun::STATUS_COMPLETED))
@@ -57,12 +63,14 @@ class ListWorkflowRunsQueryHandler implements QueryHandlerInterface
         return $query
             ->where('status', WorkflowRun::STATUS_COMPLETED)
             ->whereHas('repository', fn (Builder $r) => $r->whereColumn('repositories.default_branch', 'workflow_runs.head_branch'))
-            ->whereNotExists(fn ($newer) => $newer->selectRaw('1')
-                ->from('workflow_runs as newer')
-                ->whereColumn('newer.repository_id', 'workflow_runs.repository_id')
-                ->whereColumn('newer.workflow_name', 'workflow_runs.workflow_name')
-                ->whereColumn('newer.head_branch', 'workflow_runs.head_branch')
-                ->where('newer.status', WorkflowRun::STATUS_COMPLETED)
-                ->whereColumn('newer.run_started_at', '>', 'workflow_runs.run_started_at'));
+            ->where('workflow_runs.id', fn (QueryBuilder $latest) => $latest->select('latest.id')
+                ->from('workflow_runs as latest')
+                ->whereColumn('latest.repository_id', 'workflow_runs.repository_id')
+                ->whereColumn('latest.head_branch', 'workflow_runs.head_branch')
+                ->whereColumn('latest.workflow_name', 'workflow_runs.workflow_name')
+                ->where('latest.status', WorkflowRun::STATUS_COMPLETED)
+                ->orderByDesc('latest.run_started_at')
+                ->orderByDesc('latest.id')
+                ->limit(1));
     }
 }

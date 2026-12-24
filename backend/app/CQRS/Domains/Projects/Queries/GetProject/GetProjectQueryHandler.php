@@ -38,20 +38,25 @@ class GetProjectQueryHandler implements QueryHandlerInterface
         $project = Project::with(['groups', 'repositories'])->findOrFail($query->projectId);
         $repositories = $project->repositories;
         $ids = $repositories->pluck('id')->all();
-        $states = $repositories->mapWithKeys(fn (Repository $r) => [$r->id => ProjectStats::ci(ProjectStats::latestDefaultBranchRun($r))]);
+        $latestRuns = ProjectStats::latestDefaultBranchRuns($ids);
+        $states = $repositories->mapWithKeys(fn (Repository $r) => [$r->id => ProjectStats::ci($latestRuns->get($r->id))]);
 
         /** @var Collection<int, PullRequest> $open */
-        $open = PullRequest::query()->with('repository.project.groups')->whereIn('repository_id', $ids)->open()
+        $open = PullRequest::query()->withoutBody()->with('repository.project.groups', 'repository.role')->whereIn('repository_id', $ids)->open()
             ->orderByDesc('opened_at')->get();
         [$dependabot, $others] = $open->partition(fn (PullRequest $pr) => $pr->is_dependabot);
 
         $since = now()->subDays(BusinessRules::CI_SUCCESS_WINDOW_DAYS);
-        $completed = WorkflowRun::query()->whereIn('repository_id', $ids)
+        // Totale, riuscite e durata media in una sola lettura.
+        $completed = WorkflowRun::query()->toBase()->whereIn('repository_id', $ids)
             ->where('status', WorkflowRun::STATUS_COMPLETED)
             ->where('run_started_at', '>=', $since)
-            ->whereIn('conclusion', [WorkflowRun::CONCLUSION_SUCCESS, ...WorkflowRun::FAILED_CONCLUSIONS]);
-        $total = (clone $completed)->count();
-        $successful = (clone $completed)->where('conclusion', WorkflowRun::CONCLUSION_SUCCESS);
+            ->whereIn('conclusion', [WorkflowRun::CONCLUSION_SUCCESS, ...WorkflowRun::FAILED_CONCLUSIONS])
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw('SUM(CASE WHEN conclusion = ? THEN 1 ELSE 0 END) as successful', [WorkflowRun::CONCLUSION_SUCCESS])
+            ->selectRaw('AVG(CASE WHEN conclusion = ? THEN duration_seconds END) as average_duration', [WorkflowRun::CONCLUSION_SUCCESS])
+            ->first();
+        $total = (int) $completed?->total;
         $lastDeploy = $repositories->map(fn (Repository $r) => $this->lastDeploy($r)?->run_started_at)->filter()->max();
 
         return [
@@ -61,7 +66,7 @@ class GetProjectQueryHandler implements QueryHandlerInterface
             'last_deploy_at' => $lastDeploy?->toIso8601String(),
             'workflows' => WorkflowRun::query()->whereIn('repository_id', $ids)->distinct()->orderBy('workflow_name')->pluck('workflow_name')->values()->all(),
             'counts' => [
-                'pull_requests' => PullRequest::query()->whereIn('repository_id', $ids)->open()->count(),
+                'pull_requests' => $open->count(),
                 'runs' => WorkflowRun::query()->whereIn('repository_id', $ids)->count(),
                 'issues' => Issue::query()->whereIn('repository_id', $ids)->where('state', IssueState::Open)->count(),
                 'tasks' => TaskCounters::forProject($project->id),
@@ -78,10 +83,10 @@ class GetProjectQueryHandler implements QueryHandlerInterface
                 ->with('pullRequest:id,number,title,state,ci_status', 'issue:id,number,title')
                 ->orderBy('position')
                 ->limit(self::RECENT_RUNS)->get(),
-            'recent_runs' => WorkflowRun::query()->with('repository.project')->whereIn('repository_id', $ids)->orderByDesc('run_started_at')->limit(self::RECENT_RUNS)->get(),
+            'recent_runs' => WorkflowRun::query()->with('repository.project', 'repository.role')->whereIn('repository_id', $ids)->orderByDesc('run_started_at')->limit(self::RECENT_RUNS)->get(),
             'stats' => [
-                'success_rate' => $total > 0 ? (int) round((clone $successful)->count() * 100 / $total) : null,
-                'avg_duration_seconds' => $total > 0 ? (int) round((float) (clone $successful)->avg('duration_seconds')) : null,
+                'success_rate' => $total > 0 ? (int) round((int) $completed->successful * 100 / $total) : null,
+                'avg_duration_seconds' => $total > 0 ? (int) round((float) $completed->average_duration) : null,
                 'security_alerts' => $repositories->sum(fn (Repository $r) => (int) $r->security_alerts_count) ?: null,
                 'language' => $repositories->first()?->language,
             ],
