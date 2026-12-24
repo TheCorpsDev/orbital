@@ -7,6 +7,7 @@ use Throwable;
 use ReflectionClass;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Database\QueryException;
 use App\CQRS\Contracts\Attributes\DoNotLog;
 use App\CQRS\Contracts\Attributes\Sensitive;
 use TheCorps\LaravelCqrs\Contracts\Interfaces\Queries\QueryInterface;
@@ -17,7 +18,8 @@ use TheCorps\LaravelCqrs\Contracts\Interfaces\Pipeline\PipelineBehaviorInterface
  *
  * Copre sia Command che Query. Il record contiene nome, tipo, utente, esito, durata in ms
  * e payload, con le property #[Sensitive] sostituite da [CENSORED]. Le operazioni marcate
- * #[DoNotLog] vengono saltate. I log finiscono nello stack di observability condiviso.
+ * #[DoNotLog] vengono saltate. Gli errori del database sono registrati senza i valori
+ * delle query. I log finiscono nello stack di observability condiviso.
  * Nessuna eccezione di logging viene mai propagata.
  */
 class LoggingBehavior implements PipelineBehaviorInterface
@@ -79,7 +81,7 @@ class LoggingBehavior implements PipelineBehaviorInterface
 
             if ($error !== null) {
                 $context['error_class'] = $error::class;
-                $context['error_message'] = $error->getMessage();
+                $context['error_message'] = $this->errorMessage($error);
             }
 
             Log::channel(config('cqrs.logging.channel'))
@@ -87,6 +89,36 @@ class LoggingBehavior implements PipelineBehaviorInterface
         } catch (Throwable) {
             // Il logging non deve mai interrompere l'operazione.
         }
+    }
+
+    /**
+     * Restituisce il messaggio d'errore da registrare, senza i valori delle query.
+     *
+     * Il messaggio di una QueryException contiene l'SQL con i valori già inseriti, e la parte
+     * scritta dal driver può ripeterli ("Duplicate entry 'mario@example.com'"). Altre eccezioni
+     * possono riportarlo per intero, come la DeadlockException delle transazioni annidate.
+     * Al suo posto restano il codice, la connessione e l'SQL con i segnaposto.
+     *
+     * @param Throwable $error Eccezione sollevata dall'operazione.
+     *
+     * @return string
+     */
+    private function errorMessage(Throwable $error): string
+    {
+        $message = $error->getMessage();
+
+        for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof QueryException) {
+                $message = str_replace($cause->getMessage(), sprintf(
+                    'SQLSTATE[%s] (Connection: %s, SQL: %s)',
+                    $cause->getCode(),
+                    $cause->getConnectionName(),
+                    $cause->getSql(),
+                ), $message);
+            }
+        }
+
+        return $message;
     }
 
     /**
