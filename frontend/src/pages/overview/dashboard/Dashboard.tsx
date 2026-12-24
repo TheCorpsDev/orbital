@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TransitionEvent as ReactTransitionEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -30,6 +30,15 @@ interface DragState {
   el: HTMLElement
 }
 
+/** Differenza in pixel sotto la quale due misure si considerano uguali: assorbe gli arrotondamenti del browser. */
+const SAME_PX = 2
+
+/** Le altezze che mancano ai widget sono rimaste le stesse? */
+function sameNeed(a: Record<string, number>, b: Record<string, number>): boolean {
+  const ids = Object.keys(a)
+  return ids.length === Object.keys(b).length && ids.every((id) => id in b && Math.abs(a[id] - b[id]) <= SAME_PX)
+}
+
 /**
  * Griglia di widget a quadretti: si sposta, si ridimensiona, si nasconde e si aggiunge.
  * La disposizione si salva per ogni numero di colonne (4 telefono, 6 tablet, 8 desktop, 10 schermo grande).
@@ -54,8 +63,11 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
   const [leaving, setLeaving] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [need, setNeed] = useState<Record<string, number>>({})
-  // I caratteri arrivano dopo il primo disegno e cambiano l'altezza dei testi: si rimisura quando sono pronti.
   const [, remeasure] = useState(0)
+  // I caratteri arrivano dopo il primo disegno e cambiano l'altezza dei testi: si rimisura quando sono pronti.
+  const [fontsReady, setFontsReady] = useState(false)
+  // Finché dati e caratteri non ci sono, la griglia prende le sue misure senza animarle: all'apertura non si muove.
+  const [settled, setSettled] = useState(false)
   // «Progetti» nel percorso rimanda qui (/#progetti): si scorre fino al riquadro dei progetti.
   const { hash, pathname, search } = useLocation()
   useEffect(() => {
@@ -68,7 +80,7 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
     return () => window.clearTimeout(timer)
   }, [hash, navigate, pathname, search])
   useEffect(() => {
-    void document.fonts?.ready.then(() => remeasure((n) => n + 1))
+    void Promise.resolve(document.fonts?.ready).then(() => setFontsReady(true))
   }, [])
   const drag = useRef<DragState | null>(null)
   const [dragMode, setDragMode] = useState<'move' | 'size' | null>(null)
@@ -126,12 +138,10 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
       for (const c of Array.from(sc.children) as HTMLElement[]) bottom = Math.max(bottom, c.offsetTop + c.offsetHeight)
       if (!bottom) return
       const pb = parseFloat(getComputedStyle(sc).paddingBottom) || 0
-      const add = Number(el.dataset.add) || 0
-      const base = sc.clientHeight - add
-      // Se il contenuto sborda ancora (arrotondamenti, margini negativi), si aggiunge anche lo sbordo vero:
-      // il riquadro cresce quanto basta e non resta nessuno scorrimento di pochi pixel.
-      const over = sc.scrollHeight - sc.clientHeight
-      const miss = Math.max(Math.ceil(bottom + pb - base), over > 0 ? add + over : 0)
+      // L'altezza del widget è animata: quella letta adesso può essere provvisoria. Lo spazio per il contenuto si ricava
+      // dall'altezza prevista senza allungamento, meno titolo e margini, che durante l'animazione non cambiano.
+      const base = Number(el.dataset.base) - (el.offsetHeight - sc.clientHeight)
+      const miss = Math.ceil(bottom + pb - base)
       // Il riquadro Progetti cresce sempre quanto serve: niente scorrimento interno che catturi la rotella.
       if (miss > 0 && (el.dataset.wid === 'projects' || miss <= Math.max(80, base * 0.4))) next[el.dataset.wid!] = miss
     })
@@ -142,10 +152,17 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
       if (over > 0 && over <= 14) sc.setAttribute('data-clip', '')
       else sc.removeAttribute('data-clip')
     })
-    setNeed((prev) => (JSON.stringify(next) === JSON.stringify(prev) ? prev : next))
+    if (!sameNeed(need, next)) setNeed(next)
+    else if (data.measurable && fontsReady) setSettled(true)
     })
     return () => cancelAnimationFrame(frame)
   })
+
+  // Anche la larghezza è animata: finita l'animazione i testi sono andati a capo diversamente e si rimisura.
+  const onWidthEnd = (e: ReactTransitionEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement
+    if (e.propertyName === 'width' && el.classList.contains('wdg') && el.querySelector('.wscroll')) remeasure((n) => n + 1)
+  }
 
   const commit = (next: LayoutItem[], msg?: string) => {
     save(cols, next)
@@ -315,7 +332,7 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
 
   return (
     <div className="col" style={{ gap: 14, minWidth: 0 }}>
-      <div ref={wrap} className={cn('dash', edit && 'edit', dragId && 'dragging-any')} style={{ height: height + (edit ? 8 : 0) }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div ref={wrap} className={cn('dash', !settled && 'still', edit && 'edit', dragId && 'dragging-any')} style={{ height: height + (edit ? 8 : 0) }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onTransitionEnd={onWidthEnd}>
         {W ? (
           <>
             {dragId && dragMode === 'move' && pos[dragId] ? (
@@ -328,7 +345,6 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
               const wp = p.w * stepX - gap
               const isDrag = dragId === it.id && dragMode === 'move'
               const hp = edit || dragId ? p.h * stepY - gap : hOf(p)
-              const add = hp - (p.h * stepY - gap)
               const tiny = p.w === 1 || (p.h === 1 && !['greeting', 'quick', 'summary'].includes(it.id))
               // Il widget trascinato segue il puntatore: la sua posizione la scrive il gesto, React non la tocca.
               const tr = isDrag ? dragFrom ?? undefined : `translate3d(${p.x * stepX}px,${topOf(p.y)}px,0)`
@@ -337,7 +353,7 @@ export function Dashboard({ edit, setEdit }: { edit: boolean; setEdit: (edit: bo
                 <div
                   key={it.id}
                   data-wid={it.id}
-                  data-add={add}
+                  data-base={p.h * stepY - gap}
                   className={cn('wdg', isDrag && 'drag', dragId === it.id && !isDrag && 'sizing', fresh === it.id && 'fresh', leaving === it.id && 'leave')}
                   style={{ transform: tr, width: wp, height: hp, '--wi': i % 4 } as React.CSSProperties}
                   onPointerDown={(e) => startDrag(e, it.id)}
