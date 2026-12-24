@@ -6,6 +6,8 @@ use App\Models\PullRequest;
 use App\Models\WorkflowRun;
 use Laravel\Sanctum\Sanctum;
 use App\Models\GitHubInstallation;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -63,6 +65,58 @@ it('legge anche le pagine successive quando i file modificati sono più di cento
         ->assertOk()
         ->assertJsonCount(130, 'data.files')
         ->assertJsonPath('data.files.129.filename', 'file-130.php');
+});
+
+it('mostra tutti i controlli anche quando sono più di cento, con una sola lettura delle esecuzioni', function () {
+    configureGitHubApp();
+    Sanctum::actingAs(User::factory()->create());
+    $installation = GitHubInstallation::factory()->create(['github_id' => 55]);
+    $repo = Repository::factory()->followed()->for($installation, 'installation')->create(['full_name' => 'o/r']);
+    $first = WorkflowRun::factory()->for($repo)->create(['github_id' => 9001]);
+    $last = WorkflowRun::factory()->for($repo)->create(['github_id' => 9150]);
+    $pr = PullRequest::factory()->for($repo)->create(['number' => 7, 'head_sha' => 'abc']);
+    $checks = fn (int $from, int $to): array => ['total_count' => 150, 'check_runs' => array_map(fn (int $i): array => [
+        'name' => "test-{$i}", 'status' => 'completed', 'conclusion' => $i === 150 ? 'failure' : 'success',
+        'details_url' => 'https://github.com/o/r/actions/runs/' . (9000 + $i) . '/job/1',
+    ], range($from, $to))];
+
+    Http::fake([
+        'api.github.com/app/installations/55/access_tokens' => Http::response(['token' => 'ghs_test'], 201),
+        'api.github.com/repos/o/r/commits/abc/check-runs*page=2*' => Http::response($checks(101, 150)),
+        'api.github.com/repos/o/r/commits/abc/check-runs*' => Http::response($checks(1, 100)),
+        'api.github.com/repos/o/r/*' => Http::response([]),
+    ]);
+    DB::enableQueryLog();
+
+    $this->getJson("/api/v1/pull-requests/{$pr->id}")
+        ->assertOk()
+        ->assertJsonCount(150, 'data.checks')
+        ->assertJsonPath('data.checks.0.run_id', $first->id)
+        ->assertJsonPath('data.checks.1.run_id', null)
+        ->assertJsonPath('data.checks.149.name', 'test-150')
+        ->assertJsonPath('data.checks.149.conclusion', 'failure')
+        ->assertJsonPath('data.checks.149.run_id', $last->id);
+
+    expect(collect(DB::getQueryLog())->filter(fn (array $q): bool => str_contains($q['query'], 'from "workflow_runs"')))->toHaveCount(1);
+});
+
+it('fino a cento controlli non chiede altre pagine a GitHub', function () {
+    configureGitHubApp();
+    Sanctum::actingAs(User::factory()->create());
+    $installation = GitHubInstallation::factory()->create(['github_id' => 55]);
+    $repo = Repository::factory()->followed()->for($installation, 'installation')->create(['full_name' => 'o/r']);
+    $pr = PullRequest::factory()->for($repo)->create(['number' => 7, 'head_sha' => 'abc']);
+    $checks = array_map(fn (int $i): array => ['name' => "test-{$i}", 'status' => 'completed', 'conclusion' => 'success'], range(1, 100));
+
+    Http::fake([
+        'api.github.com/app/installations/55/access_tokens' => Http::response(['token' => 'ghs_test'], 201),
+        'api.github.com/repos/o/r/commits/abc/check-runs*' => Http::response(['total_count' => 100, 'check_runs' => $checks]),
+        'api.github.com/repos/o/r/*' => Http::response([]),
+    ]);
+
+    $this->getJson("/api/v1/pull-requests/{$pr->id}")->assertOk()->assertJsonCount(100, 'data.checks');
+
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'check-runs')))->toHaveCount(1);
 });
 
 it('segnala l\'errore se una delle letture da GitHub non riesce', function (int $status) {

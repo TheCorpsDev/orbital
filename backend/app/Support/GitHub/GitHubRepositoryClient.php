@@ -122,16 +122,17 @@ class GitHubRepositoryClient
      *
      * @param Repository $repository Repository del commit.
      * @param string $sha Commit da controllare.
+     * @param Response|null $first Prima pagina, se è già stata letta insieme ad altro.
      *
      * @return array{0: list<array<string, mixed>>, 1: bool} Check run letti e se sono tutti quelli annunciati da GitHub.
      */
-    private function allChecks(Repository $repository, string $sha): array
+    private function allChecks(Repository $repository, string $sha, ?Response $first = null): array
     {
         $checks = [];
         $total = 0;
 
         for ($page = 1; $page <= Pagination::GITHUB_MAX_PAGES; $page++) {
-            $response = $this->call(fn () => $this->http($repository)
+            $response = $page === 1 && $first !== null ? $first : $this->call(fn () => $this->http($repository)
                 ->get("/repos/{$repository->full_name}/commits/{$sha}/check-runs", ['per_page' => Pagination::GITHUB_PER_PAGE, 'page' => $page]));
             $batch = array_values((array) $response->json('check_runs', []));
             $total = (int) $response->json('total_count', 0);
@@ -292,7 +293,7 @@ class GitHubRepositoryClient
         ]);
 
         return [
-            'checks' => array_values((array) $responses['checks']->json('check_runs', [])),
+            'checks' => $this->allChecks($repository, $sha, $responses['checks'])[0],
             'files' => $this->paginate($repository, "{$base}/pulls/{$number}/files", [], $responses['files']),
             'comments' => $this->paginate($repository, "{$base}/issues/{$number}/comments", [], $responses['comments']),
         ];
