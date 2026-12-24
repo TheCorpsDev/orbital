@@ -47,3 +47,21 @@ it('senza corpo il titolo con più pacchetti resta senza versioni', function () 
 it('non riconosce un branch che non è di Dependabot', function () {
     expect(DependabotTitle::ecosystem('feature/login'))->toBeNull();
 });
+
+it('un gruppo vale quanto il suo aggiornamento più grande', function (string $body, UpdateType $type) {
+    $parsed = DependabotTitle::parse('Bump the npm group with 2 updates', 'dependabot/npm_and_yarn/npm-abc', $body);
+
+    expect($parsed['dependency_name'])->toBe('npm')
+        ->and($parsed['update_type'])->toBe($type);
+})->with([
+    'con una major' => ["Updates `axios` from 1.7.7 to 1.7.9\n\nUpdates `react` from 18.3.1 to 19.0.0", UpdateType::Major],
+    'solo minor' => ["Updates `axios` from 1.7.7 to 1.8.0\n\nUpdates `react` from 19.0.0 to 19.0.1", UpdateType::Minor],
+    'solo patch' => ['Updates `axios` from 1.7.7 to 1.7.9', UpdateType::Patch],
+]);
+
+it('con più pacchetti nel titolo conta la major anche se non è la prima', function () {
+    $parsed = DependabotTitle::parse('Bump axios and react', 'dependabot/npm_and_yarn/multi-abc', "Updates `axios` from 1.7.7 to 1.7.9\nUpdates `react` from 18.3.1 to 19.0.0");
+
+    expect($parsed['dependency_name'])->toBe('axios')
+        ->and($parsed['update_type'])->toBe(UpdateType::Major);
+});

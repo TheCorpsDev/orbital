@@ -28,7 +28,7 @@ class DisableTwoFactorCommandValidator implements ValidatesCommandInterface
             throw ValidationException::withMessages(['two_factor' => trans('auth.two_factor_not_enabled')]);
         }
 
-        if (! TwoFactor::verify((string) $user->two_factor_secret, $command->code)) {
+        if (! TwoFactor::verifyOnce($user->id, (string) $user->two_factor_secret, $command->code)) {
             throw ValidationException::withMessages(['code' => trans('auth.two_factor_invalid_code')]);
         }
     }

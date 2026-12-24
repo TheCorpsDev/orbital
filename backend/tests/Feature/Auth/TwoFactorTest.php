@@ -82,3 +82,17 @@ it('annulla la sfida 2FA dopo troppi codici errati, anche se poi il codice è gi
 
     $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $challenge, 'code' => totp($secret)])->assertUnprocessable();
 });
+
+it('non accetta due volte lo stesso codice', function () {
+    $secret = (new Google2FA)->generateSecretKey();
+    User::factory()->create(['email' => 'g@example.com', 'password' => 'segreta-123', 'two_factor_secret' => $secret, 'two_factor_confirmed_at' => now()]);
+    $code = totp($secret);
+    $challenge = fn (): string => $this->postJson('/api/v1/auth/login', ['email' => 'g@example.com', 'password' => 'segreta-123'])->json('data.two_factor_challenge');
+
+    $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $challenge(), 'code' => $code])->assertOk();
+
+    // Chi ha visto il codice mentre veniva digitato non può riusarlo finché è ancora valido.
+    $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $challenge(), 'code' => $code])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('code');
+});

@@ -2,7 +2,9 @@
 
 namespace App\CQRS\Domains\Auth\Support;
 
+use App\Support\BusinessRules;
 use PragmaRX\Google2FA\Google2FA;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Codici TOTP dell'app di autenticazione (Google Authenticator, 1Password…).
@@ -45,6 +47,34 @@ final class TwoFactor
      */
     public static function verify(string $secret, string $code): bool
     {
-        return (bool) (new Google2FA)->verifyKey($secret, preg_replace('/\D/', '', $code) ?? '', self::WINDOW);
+        return (bool) (new Google2FA)->verifyKey($secret, self::digits($code), self::WINDOW);
+    }
+
+    /**
+     * Il codice è valido e non è ancora stato usato? Se sì lo segna come usato: un codice intercettato
+     * mentre l'utente accede non apre una seconda sessione.
+     *
+     * @param int $userId Utente che presenta il codice.
+     * @param string $secret Segreto.
+     * @param string $code Codice a 6 cifre.
+     *
+     * @return bool
+     */
+    public static function verifyOnce(int $userId, string $secret, string $code): bool
+    {
+        return self::verify($secret, $code)
+            && Cache::add('auth:2fa-used:' . $userId . ':' . self::digits($code), true, BusinessRules::TWO_FACTOR_CODE_REUSE_SECONDS);
+    }
+
+    /**
+     * Solo le cifre del codice (le app lo mostrano spesso con uno spazio in mezzo).
+     *
+     * @param string $code Codice digitato.
+     *
+     * @return string
+     */
+    private static function digits(string $code): string
+    {
+        return preg_replace('/\D/', '', $code) ?? '';
     }
 }

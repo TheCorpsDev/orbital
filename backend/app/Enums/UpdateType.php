@@ -30,4 +30,22 @@ enum UpdateType: string
 
         return ($a[1] ?? 0) !== ($b[1] ?? 0) ? self::Minor : self::Patch;
     }
+
+    /**
+     * Il tipo più grande tra quelli indicati: un gruppo con una major vale come major.
+     *
+     * @param array<int, self> $types Tipi degli aggiornamenti.
+     *
+     * @return self|null Null senza aggiornamenti.
+     */
+    public static function highest(array $types): ?self
+    {
+        foreach ([self::Major, self::Minor, self::Patch] as $type) {
+            if (in_array($type, $types, true)) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
 }

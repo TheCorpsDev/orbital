@@ -87,9 +87,7 @@ class GitHubRepositoryClient
      */
     public function ciStatus(Repository $repository, string $sha): CiStatus
     {
-        $checks = (array) $this->call(fn () => $this->http($repository)
-            ->get("/repos/{$repository->full_name}/commits/{$sha}/check-runs", ['per_page' => Pagination::GITHUB_PER_PAGE]))
-            ->json('check_runs', []);
+        [$checks, $complete] = $this->allChecks($repository, $sha);
         $status = $this->call(fn () => $this->http($repository)->get("/repos/{$repository->full_name}/commits/{$sha}/status"));
         $combined = (string) $status->json('state', '');
         $hasStatuses = (int) $status->json('total_count', 0) > 0;
@@ -115,7 +113,36 @@ class GitHubRepositoryClient
             return CiStatus::Failure;
         }
 
-        return in_array('pending', $conclusions, true) ? CiStatus::Pending : CiStatus::Success;
+        // Con un elenco incompleto non si può dire che sia andato tutto bene: l'auto-merge si fida di questo stato.
+        return ! $complete || in_array('pending', $conclusions, true) ? CiStatus::Pending : CiStatus::Success;
+    }
+
+    /**
+     * Tutti i check run di un commit, una pagina alla volta.
+     *
+     * @param Repository $repository Repository del commit.
+     * @param string $sha Commit da controllare.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: bool} Check run letti e se sono tutti quelli annunciati da GitHub.
+     */
+    private function allChecks(Repository $repository, string $sha): array
+    {
+        $checks = [];
+        $total = 0;
+
+        for ($page = 1; $page <= Pagination::GITHUB_MAX_PAGES; $page++) {
+            $response = $this->call(fn () => $this->http($repository)
+                ->get("/repos/{$repository->full_name}/commits/{$sha}/check-runs", ['per_page' => Pagination::GITHUB_PER_PAGE, 'page' => $page]));
+            $batch = array_values((array) $response->json('check_runs', []));
+            $total = (int) $response->json('total_count', 0);
+            array_push($checks, ...$batch);
+
+            if ($batch === [] || count($checks) >= $total) {
+                break;
+            }
+        }
+
+        return [$checks, count($checks) >= $total];
     }
 
     /**
