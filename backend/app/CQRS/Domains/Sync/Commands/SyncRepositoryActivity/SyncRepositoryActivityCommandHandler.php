@@ -84,9 +84,11 @@ class SyncRepositoryActivityCommandHandler implements CommandHandlerInterface
 
             if ($this->needsDetail($existing, $attributes)) {
                 $attributes = GitHubPayloadMapper::pullRequest($this->github->pullRequest($repository, $attributes['number']));
-                $attributes['ci_status'] = $this->github->ciStatus($repository, $attributes['head_sha']);
             }
 
+            // La CI cambia senza toccare la data della PR (un controllo rilanciato, per esempio): si rilegge sempre,
+            // così l'auto-merge non decide mai su un esito vecchio anche se un webhook non è arrivato.
+            $attributes['ci_status'] = $this->github->ciStatus($repository, $attributes['head_sha']);
             $pullRequests[] = $attributes;
         }
 
@@ -107,7 +109,7 @@ class SyncRepositoryActivityCommandHandler implements CommandHandlerInterface
     }
 
     /**
-     * Serve rileggere dettaglio e CI della PR?
+     * Serve rileggere il dettaglio della PR?
      *
      * @param PullRequest|null $existing PR già salvata.
      * @param array<string, mixed> $attributes Attributi appena letti dall'elenco.
@@ -179,6 +181,7 @@ class SyncRepositoryActivityCommandHandler implements CommandHandlerInterface
 
     /**
      * Con "Auto-merge patch e minor" attivo mergia le PR Dependabot pronte.
+     * Quelle di cui non si riconosce il tipo di aggiornamento restano da mergiare a mano: potrebbero essere major.
      * Un merge fallito (es. conflitto appena nato) non blocca la sincronizzazione.
      *
      * @param Repository $repository Repository sincronizzato.
@@ -192,7 +195,7 @@ class SyncRepositoryActivityCommandHandler implements CommandHandlerInterface
         }
 
         $ready = $repository->pullRequests()->open()->where('is_dependabot', true)->get()
-            ->filter(fn (PullRequest $pr) => $pr->isReadyToMerge() && ! $pr->is_draft);
+            ->filter(fn (PullRequest $pr) => $pr->isReadyToMerge() && $pr->update_type !== null && ! $pr->is_draft);
 
         foreach ($ready as $pullRequest) {
             try {

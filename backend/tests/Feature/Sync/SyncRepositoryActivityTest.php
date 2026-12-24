@@ -16,6 +16,7 @@ use TheCorps\LaravelCqrs\Facades\CommandBus;
 use App\Exceptions\GitHub\GitHubApiException;
 use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use App\CQRS\Domains\Sync\Commands\HandleGitHubWebhook\HandleGitHubWebhookCommand;
 use App\CQRS\Domains\Sync\Commands\SyncRepositoryActivity\SyncRepositoryActivityCommand;
 
 /**
@@ -147,4 +148,56 @@ it('se GitHub fallisce sulle issue tiene PR ed esecuzioni già salvate ma non se
         ->and($this->repository->workflowRuns()->count())->toBe(1)
         ->and($this->repository->issues()->count())->toBe(0)
         ->and($this->repository->fresh()->activity_synced_at)->toBeNull();
+});
+
+it('rilegge la CI di una PR ferma, ma non il dettaglio', function () {
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => Http::response(['check_runs' => [['status' => 'completed', 'conclusion' => 'failure']]]),
+    ]));
+
+    // Un controllo rilanciato cambia la CI ma non la data della PR; in locale non arriva neanche il webhook.
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Failure);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/pulls/141'));
+});
+
+it('non mergia da solo un commit nuovo con la CI ancora in corso', function () {
+    $this->repository->update(['auto_merge' => true, 'github_id' => 777]);
+    PullRequest::factory()->for($this->repository)->create([
+        'github_id' => 1141, 'number' => 141, 'head_sha' => 'vecchio', 'ci_status' => CiStatus::Success,
+        'update_type' => UpdateType::Patch, 'is_dependabot' => true, 'additions' => 4,
+    ]);
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => Http::response(['check_runs' => [['status' => 'in_progress', 'conclusion' => null]]]),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+    ]));
+
+    // Prima arriva il webhook con il nuovo commit, poi parte la sincronizzazione.
+    CommandBus::dispatch(new HandleGitHubWebhookCommand('pull_request', [
+        'action' => 'synchronize', 'repository' => ['id' => 777], 'pull_request' => prPayload(141, 'Bump axios from 1.7.7 to 1.7.9'),
+    ]));
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Pending);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/merge'));
+});
+
+it('non mergia da solo un aggiornamento di cui non conosce il tipo', function () {
+    $this->repository->update(['auto_merge' => true]);
+    $payload = prPayload(141, 'Update axios requirement from ^1.7 to ^2.0');
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/pulls?*' => Http::response([$payload]),
+        'api.github.com/repos/o/r/pulls/141' => Http::response($payload),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Success);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/merge'));
 });

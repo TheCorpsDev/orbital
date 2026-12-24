@@ -5,6 +5,7 @@ namespace App\Data\GitHub;
 use Carbon\CarbonImmutable;
 use App\Enums\GitHubAccountType;
 use App\Enums\RepositorySelection;
+use App\Support\GitHub\GitHubDate;
 
 /**
  * DTO di un'installazione della GitHub App restituita dall'API GitHub.
@@ -45,7 +46,7 @@ readonly class GitHubInstallationData
             accountType: GitHubAccountType::tryFrom((string) ($payload['account']['type'] ?? '')) ?? GitHubAccountType::User,
             accountAvatarUrl: $payload['account']['avatar_url'] ?? null,
             repositorySelection: RepositorySelection::tryFrom((string) ($payload['repository_selection'] ?? '')) ?? RepositorySelection::Selected,
-            suspendedAt: isset($payload['suspended_at']) ? CarbonImmutable::parse($payload['suspended_at']) : null,
+            suspendedAt: GitHubDate::parse($payload['suspended_at'] ?? null),
         );
     }
 }

@@ -3,6 +3,7 @@
 namespace App\CQRS\Domains\Sync\Commands\HandleGitHubWebhook;
 
 use App\Models\Issue;
+use App\Enums\CiStatus;
 use App\Models\Repository;
 use App\Events\IssueOpened;
 use App\Models\PullRequest;
@@ -22,8 +23,13 @@ use App\CQRS\Domains\GitHub\Commands\SyncInstallationRepositories\SyncInstallati
  */
 class HandleGitHubWebhookCommandHandler implements CommandHandlerInterface
 {
-    /** Eventi che cambiano lo stato della CI di un commit. */
-    private const array CI_EVENTS = ['check_run', 'check_suite', 'status'];
+    /** Eventi che cambiano lo stato della CI di un commit, con la posizione del commit nel payload. */
+    private const array CI_EVENTS = [
+        'check_run' => 'check_run.head_sha',
+        'check_suite' => 'check_suite.head_sha',
+        'status' => 'sha',
+        'workflow_run' => 'workflow_run.head_sha',
+    ];
 
     /**
      * Applica l'evento.
@@ -55,7 +61,11 @@ class HandleGitHubWebhookCommandHandler implements CommandHandlerInterface
             default => null,
         };
 
-        if (in_array($command->event, [...self::CI_EVENTS, 'pull_request', 'workflow_run', 'release', 'push'], true)) {
+        if (isset(self::CI_EVENTS[$command->event])) {
+            $this->expireCi($repository, (string) data_get($payload, self::CI_EVENTS[$command->event]));
+        }
+
+        if (in_array($command->event, [...array_keys(self::CI_EVENTS), 'pull_request', 'release', 'push'], true)) {
             SyncRepositoryJob::dispatch($repository->id);
         }
 
@@ -73,9 +83,31 @@ class HandleGitHubWebhookCommandHandler implements CommandHandlerInterface
     private function pullRequest(Repository $repository, array $pr): void
     {
         $attributes = GitHubPayloadMapper::pullRequest($pr);
+        $knownSha = PullRequest::query()->where('github_id', $attributes['github_id'])->value('head_sha');
+
+        // Commit nuovo: la CI già letta era di quello prima. Resta in attesa finché la sincronizzazione non la rilegge.
+        if ($knownSha !== $attributes['head_sha']) {
+            $attributes['ci_status'] = CiStatus::Pending;
+        }
+
         $model = PullRequest::updateOrCreate(['github_id' => $attributes['github_id']], [...$attributes, 'repository_id' => $repository->id]);
 
         PullRequestSynced::dispatch($model);
+    }
+
+    /**
+     * Rimette in attesa la CI delle PR aperte ferme su un commit: la sincronizzazione accodata la rilegge da GitHub.
+     *
+     * @param Repository $repository Repository dell'evento.
+     * @param string $sha Commit di cui è cambiata la CI.
+     *
+     * @return void
+     */
+    private function expireCi(Repository $repository, string $sha): void
+    {
+        if ($sha !== '') {
+            $repository->pullRequests()->open()->where('head_sha', $sha)->update(['ci_status' => CiStatus::Pending]);
+        }
     }
 
     /**

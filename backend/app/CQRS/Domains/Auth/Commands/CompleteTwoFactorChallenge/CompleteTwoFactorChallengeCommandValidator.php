@@ -32,7 +32,7 @@ class CompleteTwoFactorChallengeCommandValidator implements ValidatesCommandInte
             throw ValidationException::withMessages(['challenge' => trans('auth.two_factor_challenge_expired')]);
         }
 
-        if (! TwoFactor::verify((string) $user->two_factor_secret, $command->code)) {
+        if (! TwoFactor::verifyOnce($user->id, (string) $user->two_factor_secret, $command->code)) {
             $attemptsKey = AccessTokens::challengeKey($command->challenge) . ':attempts';
             Cache::add($attemptsKey, 0, BusinessRules::TWO_FACTOR_CHALLENGE_TTL_SECONDS);
 
