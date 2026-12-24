@@ -34,6 +34,9 @@ final class Pagination
     /** Task per colonna caricati all'apertura della Kanban (e a ogni "Mostra altri"). */
     public const int BOARD_COLUMN_PAGE = 20;
 
+    /** Task per stato nel riepilogo della Panoramica: più di quanti ne entrano nel widget più alto. */
+    public const int TASK_SUMMARY_ROWS = 30;
+
     /** Task massimi caricabili in una colonna della Kanban. */
     public const int BOARD_COLUMN_MAX = 500;
 }

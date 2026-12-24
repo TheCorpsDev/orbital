@@ -52,8 +52,10 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
         $latestRuns = ProjectStats::latestDefaultBranchRuns($repositories->pluck('id')->all());
         $histories = ProjectStats::histories($repositories->pluck('project_id', 'id')->all());
 
+        $openTasks = TaskCounters::openByProject();
+
         $projects = $repositories->groupBy('project_id')
-            ->map(fn (Collection $members, int $projectId) => $this->project($members, $latestRuns, $histories[$projectId] ?? ProjectStats::padded([])))
+            ->map(fn (Collection $members, int $projectId) => $this->project($members, $latestRuns, $histories[$projectId] ?? ProjectStats::padded([]), $openTasks[$projectId] ?? 0))
             ->sortBy(fn (array $project) => [$project['position'], mb_strtolower($project['name'])])
             ->values();
 
@@ -81,10 +83,11 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
      * @param Collection<int, Repository> $members Repository visibili del progetto, con i conteggi.
      * @param Collection<int, WorkflowRun> $latestRuns Ultima esecuzione sul branch principale, per id del repository.
      * @param list<string> $history Barre della cronologia del progetto.
+     * @param int $openTasks Task non completati del progetto.
      *
      * @return array<string, mixed>
      */
-    private function project(Collection $members, Collection $latestRuns, array $history): array
+    private function project(Collection $members, Collection $latestRuns, array $history, int $openTasks): array
     {
         /** @var Project $project */
         $project = $members->first()->project;
@@ -132,6 +135,7 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
             'ready_prs' => $sum('ready_prs'),
             'major_prs' => $sum('major_prs'),
             'open_issues' => $sum('open_issues'),
+            'open_tasks' => $openTasks,
             'ci' => ProjectStats::worst($states),
             'workflow' => $workflow,
             'failed_run_id' => $failedRunId,

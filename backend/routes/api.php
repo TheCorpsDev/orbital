@@ -161,6 +161,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('tasks', [TaskController::class, 'index']);
         Route::get('tasks/board', [TaskController::class, 'board']);
+        Route::get('tasks/summary', [TaskController::class, 'summary']);
         Route::post('tasks', [TaskController::class, 'store']);
         Route::get('tasks/{task}', [TaskController::class, 'show'])->whereNumber('task');
         Route::patch('tasks/{task}', [TaskController::class, 'update'])->whereNumber('task');

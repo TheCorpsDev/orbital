@@ -1,37 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from './client'
 import { keepPreviousData } from '@tanstack/react-query'
-import { TASK_PRIORITIES, type BoardColumnTasks, type ProjectDetail, type Task, type TaskPriority, type TaskStatus, type TaskType } from '@/types/api'
+import { TASK_PRIORITIES, type BoardColumnTasks, type ProjectDetail, type Task, type TaskPriority, type TaskStatus, type TaskSummary, type TaskType } from '@/types/api'
 
-export interface TaskFilters {
-  projectId?: number
-  areaId?: number
-  groupId?: number
-  priority?: TaskPriority
-  search?: string
-  /** Quanti task al massimo (una pagina). */
-  limit?: number
-}
-
-/** Task della board. */
-export function useTasks(filters: TaskFilters = {}, enabled = true) {
-  return useQuery({
-    queryKey: ['tasks', filters],
-    enabled,
-    queryFn: () =>
-      unwrap<Task[]>(
-        api.get('/tasks', {
-          params: {
-            project_id: filters.projectId,
-            area_id: filters.areaId,
-            group_id: filters.groupId,
-            priority: filters.priority,
-            search: filters.search || undefined,
-            limit: filters.limit,
-          },
-        }),
-      ),
-  })
+/** Riepilogo dei task per la Panoramica. */
+export function useTaskSummary() {
+  return useQuery({ queryKey: ['tasks', 'summary'], queryFn: () => unwrap<TaskSummary>(api.get('/tasks/summary')) })
 }
 
 /** Task per colonna caricati ogni volta (prima pagina e "Mostra altri"). */
@@ -80,14 +54,20 @@ export function useBoardTasks(filters: BoardQuery, limits: Record<number, number
   })
 }
 
+/** Tutti i task contenuti in una risposta in cache: colonne della board, riepilogo o dettaglio del progetto. */
+function cachedRows(data: BoardColumnTasks[] | TaskSummary | ProjectDetail | undefined): Task[] {
+  if (!data) return []
+  if (Array.isArray(data)) return data.flatMap((column) => column.tasks)
+  return 'next' in data ? [...Object.values(data.tasks).flat(), ...data.next] : (data.tasks ?? [])
+}
+
 /** Il task com'è già nelle liste in cache (board, elenchi, progetto), dalla più recente. */
 function cachedTask(qc: QueryClient, id: number): Task | undefined {
   const lists = ['tasks', 'project']
     .flatMap((key) => qc.getQueryCache().findAll({ queryKey: [key] }))
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
   for (const query of lists) {
-    const data = query.state.data as Task[] | BoardColumnTasks[] | ProjectDetail | undefined
-    const rows = Array.isArray(data) ? data.flatMap((row) => ('tasks' in row ? row.tasks : [row])) : (data?.tasks ?? [])
+    const rows = cachedRows(query.state.data as BoardColumnTasks[] | TaskSummary | ProjectDetail | undefined)
     // Senza PR e issue non va bene: salvando il modulo il collegamento andrebbe perso.
     const task = rows.find((row) => row.id === id && row.pull_request !== undefined && row.issue !== undefined)
     if (task) return task
@@ -174,40 +154,23 @@ export function useMoveTask() {
     onMutate: async ({ id, columnId, status, position }) => {
       // Un ricaricamento già partito arriverebbe dopo e rimetterebbe la scheda nella colonna di prima.
       await qc.cancelQueries({ queryKey: ['tasks'] })
-      const snapshots = qc.getQueriesData<Task[] | BoardColumnTasks[]>({ queryKey: ['tasks'] })
-      for (const [key, data] of snapshots) {
-        if (!data) continue
-        if (key[1] === 'board') {
-          const columns = data as BoardColumnTasks[]
-          const moving = columns.flatMap((c) => c.tasks).find((t) => t.id === id)
-          if (!moving || !columns.some((c) => c.id === columnId)) continue
-          qc.setQueryData(
-            key,
-            columns.map((c) => {
-              const had = c.tasks.some((t) => t.id === id)
-              const tasks = c.tasks.filter((t) => t.id !== id)
-              if (c.id === columnId) tasks.splice(position, 0, { ...moving, status, board_column_id: columnId })
-              // Come sul server: Da fare resta ordinata per priorità, dalla più alta (ordinamento stabile).
-              if (c.id === columnId && c.category === 'todo') {
-                tasks.sort((a, b) => TASK_PRIORITIES.indexOf(b.priority) - TASK_PRIORITIES.indexOf(a.priority))
-              }
-              return { ...c, tasks, total: c.total - (had ? 1 : 0) + (c.id === columnId ? 1 : 0) }
-            }),
-          )
-          continue
-        }
-        const tasks = data as Task[]
-        const moving = tasks.find((t) => t.id === id)
-        if (!moving) continue
-        const others = tasks.filter((t) => t.id !== id)
-        const placed = { ...moving, status, board_column_id: columnId }
-        const column = others.filter((t) => t.board_column_id === columnId).sort((a, b) => a.position - b.position)
-        column.splice(position, 0, placed)
-        const order = new Map(column.map((t, i) => [t.id, i]))
-        const updated = [...others, placed].map((t) =>
-          order.has(t.id) ? { ...t, position: order.get(t.id)! } : t,
+      const snapshots = qc.getQueriesData<BoardColumnTasks[]>({ queryKey: ['tasks', 'board'] })
+      for (const [key, columns] of snapshots) {
+        const moving = columns?.flatMap((c) => c.tasks).find((t) => t.id === id)
+        if (!columns || !moving || !columns.some((c) => c.id === columnId)) continue
+        qc.setQueryData(
+          key,
+          columns.map((c) => {
+            const had = c.tasks.some((t) => t.id === id)
+            const tasks = c.tasks.filter((t) => t.id !== id)
+            if (c.id === columnId) tasks.splice(position, 0, { ...moving, status, board_column_id: columnId })
+            // Come sul server: Da fare resta ordinata per priorità, dalla più alta (ordinamento stabile).
+            if (c.id === columnId && c.category === 'todo') {
+              tasks.sort((a, b) => TASK_PRIORITIES.indexOf(b.priority) - TASK_PRIORITIES.indexOf(a.priority))
+            }
+            return { ...c, tasks, total: c.total - (had ? 1 : 0) + (c.id === columnId ? 1 : 0) }
+          }),
         )
-        qc.setQueryData(key, updated)
       }
       return { snapshots }
     },

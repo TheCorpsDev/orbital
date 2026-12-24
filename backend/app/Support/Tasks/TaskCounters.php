@@ -21,6 +21,23 @@ final class TaskCounters
     }
 
     /**
+     * Task non completati di ogni progetto, con una sola query.
+     *
+     * @return array<int, int> Quanti task per id del progetto; manca chi non ne ha.
+     */
+    public static function openByProject(): array
+    {
+        return Task::query()->toBase()
+            ->whereNotNull('project_id')
+            ->whereNotIn('status', TaskStatus::completed())
+            ->selectRaw('project_id, COUNT(*) as total')
+            ->groupBy('project_id')
+            ->pluck('total', 'project_id')
+            ->map(fn (mixed $total): int => (int) $total)
+            ->all();
+    }
+
+    /**
      * Task non completati di un progetto.
      *
      * @param int $projectId Repository del progetto.
