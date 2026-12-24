@@ -35,24 +35,25 @@ class GetPullRequestQueryHandler implements QueryHandlerInterface
     {
         $pullRequest = PullRequest::with('repository.installation', 'repository.project.groups')->findOrFail($query->pullRequestId);
         $repository = $pullRequest->repository;
+        ['checks' => $checks, 'files' => $files, 'comments' => $comments] = $this->github->pullRequestActivity($repository, $pullRequest->number, $pullRequest->head_sha);
         $body = $pullRequest->is_dependabot ? DependabotBody::parse($pullRequest->body) : ['release_notes' => [], 'compatibility_badge' => null];
 
         return [
             'pull_request' => $pullRequest,
             'body' => $pullRequest->body,
-            'checks' => array_map($this->check(...), $this->github->checkRuns($repository, $pullRequest->head_sha)),
+            'checks' => array_map($this->check(...), $checks),
             'files' => array_map(fn (array $f) => [
                 'filename' => (string) $f['filename'],
                 'status' => (string) ($f['status'] ?? 'modified'),
                 'additions' => (int) ($f['additions'] ?? 0),
                 'deletions' => (int) ($f['deletions'] ?? 0),
-            ], $this->github->pullRequestFiles($repository, $pullRequest->number)),
+            ], $files),
             'comments' => array_map(fn (array $c) => [
                 'id' => (int) $c['id'],
                 'author' => $c['user']['login'] ?? null,
                 'body' => (string) ($c['body'] ?? ''),
                 'created_at' => $c['created_at'] ?? null,
-            ], $this->github->comments($repository, $pullRequest->number)),
+            ], $comments),
             'release_notes' => $body['release_notes'],
             'compatibility_badge' => $body['compatibility_badge'],
             'same_update' => $this->sameUpdate($pullRequest),

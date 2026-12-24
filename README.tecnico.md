@@ -53,7 +53,7 @@ docker compose exec frontend npm run lint
 docker compose exec frontend npm run build
 ```
 
-Test: 332 (Pest). PHPStan livello 5 e Deptrac senza errori.
+Test: 359 (Pest). PHPStan livello 5 e Deptrac senza errori.
 
 ## Comandi Artisan
 
@@ -88,7 +88,7 @@ Tutte le rotte sono sotto `/api/v1`; quelle oltre l'accesso richiedono il token 
 | Actions | `GET runs`, `GET runs/health`, `GET runs/{id}`, `GET runs/{id}/jobs/{job}/log`, `POST runs/rerun`, `POST runs/{id}/cancel` |
 | Issue | `GET issues` |
 | Board e aree | `GET boards`, `PATCH boards/name`, `POST boards/columns`, `PUT boards/columns/order`, `PATCH·DELETE boards/columns/{id}`, `POST·DELETE boards/projects/{id}/customize`, `POST boards/areas`, `PATCH·DELETE boards/areas/{id}`, `POST·DELETE boards/areas/{id}/customize` |
-| Task | `GET·POST tasks` (`project_id`, `area_id` oppure `project_ids` per più progetti; `type` fix|feature, predefinito fix), `GET tasks/board` (filtri a scelta multipla: `project_ids`, `area_ids`, `group_ids`, `priorities`, `types`, `statuses`), `GET·PATCH·DELETE tasks/{id}`, `POST tasks/{id}/move` (`before_id`/`after_id` indicano i vicini; 422 se la board del task non ha una colonna con quel significato), `POST tasks/{id}/checklist`, `PUT tasks/{id}/checklist/order`, `PATCH·DELETE tasks/{id}/checklist/{item}`, `POST tasks/{id}/attachments` (max 20 MB, 20 file), `DELETE tasks/{id}/attachments/{file}`, `GET tasks/{id}/attachments/{file}` (link firmato, senza token) |
+| Task | `GET·POST tasks` (al massimo 200 task per richiesta, con `limit` e `offset`; `project_id`, `area_id` oppure `project_ids` per più progetti; `type` fix|feature, predefinito fix), `GET tasks/summary` (task per stato e primi 30 di ciascuno, per la Panoramica), `GET tasks/board` (filtri a scelta multipla: `project_ids`, `area_ids`, `group_ids`, `priorities`, `types`, `statuses`), `GET·PATCH·DELETE tasks/{id}`, `POST tasks/{id}/move` (`before_id`/`after_id` indicano i vicini; 422 se la board del task non ha una colonna con quel significato), `POST tasks/{id}/checklist`, `PUT tasks/{id}/checklist/order`, `PATCH·DELETE tasks/{id}/checklist/{item}`, `POST tasks/{id}/attachments` (max 20 MB, 20 file), `DELETE tasks/{id}/attachments/{file}`, `GET tasks/{id}/attachments/{file}` (link firmato, senza token) |
 | Notifiche | `GET notifications`, `POST notifications/read`, `GET·PATCH notifications/settings`, `POST notifications/telegram/start`, `POST notifications/telegram/confirm`, `DELETE notifications/telegram`, `POST notifications/test`, `POST notifications/mute`, `POST·DELETE notifications/push` |
 | Intelligenza artificiale | `GET·PATCH ai/settings`, `PUT·DELETE ai/groq-key` (5/min), `POST ai/task-drafts` (testo, 20/min), `POST ai/task-drafts/audio` (20/min), `GET ai/task-drafts/{id}`, `POST ai/task-drafts/{id}/complete`, `POST telegram/webhook` (segreto) |
 | Uptime Kuma | `GET·PUT·DELETE uptime-kuma` (PUT 10/min), `POST uptime-kuma/check` (10/min), `GET uptime-monitors[?project_id=]`, `PATCH uptime-monitors/{id}` |

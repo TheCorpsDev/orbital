@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CiStatus;
 use App\Models\Repository;
 use App\Models\PullRequest;
 use App\Models\WorkflowRun;
@@ -74,3 +75,65 @@ it('ignora gli eventi di repository non seguiti', function () {
     sendWebhook('issues', ['repository' => ['id' => 1], 'issue' => []])->assertOk()->assertJsonPath('data.result', 'ignored');
     Queue::assertNothingPushed();
 });
+
+/**
+ * Payload completo di una PR di Dependabot come arriva con l'evento pull_request.
+ *
+ * @param string $sha Ultimo commit del branch.
+ * @param string $action Azione del webhook.
+ *
+ * @return array<string, mixed>
+ */
+function dependabotWebhook(string $sha, string $action = 'synchronize'): array
+{
+    return [
+        'action' => $action,
+        'repository' => ['id' => 777],
+        'pull_request' => [
+            'id' => 5, 'number' => 12, 'title' => 'Bump vite from 5.4.10 to 5.4.11', 'state' => 'open',
+            'user' => ['login' => 'dependabot[bot]'], 'head' => ['ref' => 'dependabot/npm_and_yarn/vite', 'sha' => $sha],
+            'base' => ['ref' => 'main'], 'html_url' => 'https://github.com/o/r/pull/12', 'labels' => [],
+            'additions' => 4, 'deletions' => 4, 'changed_files' => 2,
+            'created_at' => '2026-11-04T08:00:00Z', 'updated_at' => '2026-11-04T08:00:00Z',
+        ],
+    ];
+}
+
+it('con un nuovo commit la CI della PR torna in attesa', function () {
+    $pr = PullRequest::factory()->for($this->repository)->create(['github_id' => 5, 'number' => 12, 'head_sha' => 'vecchio', 'ci_status' => CiStatus::Success]);
+
+    sendWebhook('pull_request', dependabotWebhook('nuovo'))->assertOk();
+
+    expect($pr->fresh()->head_sha)->toBe('nuovo')
+        ->and($pr->fresh()->ci_status)->toBe(CiStatus::Pending)
+        ->and($pr->fresh()->isReadyToMerge())->toBeFalse();
+});
+
+it('senza nuovi commit la CI già letta resta valida', function () {
+    $pr = PullRequest::factory()->for($this->repository)->create(['github_id' => 5, 'number' => 12, 'head_sha' => 'aaa', 'ci_status' => CiStatus::Success]);
+
+    sendWebhook('pull_request', dependabotWebhook('aaa', 'labeled'))->assertOk();
+
+    expect($pr->fresh()->ci_status)->toBe(CiStatus::Success);
+});
+
+it('una PR appena aperta aspetta la CI, così la sincronizzazione la legge', function () {
+    sendWebhook('pull_request', dependabotWebhook('aaa', 'opened'))->assertOk();
+
+    expect(PullRequest::where('number', 12)->first()->ci_status)->toBe(CiStatus::Pending);
+});
+
+it('un evento della CI fa rileggere lo stato delle PR di quel commit', function (string $event, array $payload) {
+    $same = PullRequest::factory()->for($this->repository)->create(['head_sha' => 'aaa', 'ci_status' => CiStatus::Success]);
+    $other = PullRequest::factory()->for($this->repository)->create(['head_sha' => 'bbb', 'ci_status' => CiStatus::Success]);
+
+    sendWebhook($event, ['repository' => ['id' => 777], ...$payload])->assertOk();
+
+    expect($same->fresh()->ci_status)->toBe(CiStatus::Pending)
+        ->and($other->fresh()->ci_status)->toBe(CiStatus::Success);
+    Queue::assertPushed(SyncRepositoryJob::class);
+})->with([
+    'check_run' => ['check_run', ['check_run' => ['head_sha' => 'aaa']]],
+    'check_suite' => ['check_suite', ['check_suite' => ['head_sha' => 'aaa']]],
+    'status' => ['status', ['sha' => 'aaa']],
+]);

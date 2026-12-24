@@ -52,6 +52,9 @@ final class BusinessRules
     /** Lunghezza massima di un commento (limite di GitHub). */
     public const int COMMENT_MAX_LENGTH = 65536;
 
+    /** Byte massimi di una colonna TEXT di MySQL: i testi di GitHub possono superarli. */
+    public const int TEXT_COLUMN_MAX_BYTES = 65535;
+
     /** Lunghezza massima del titolo di un task (e di una voce di checklist). */
     public const int TASK_TITLE_MAX_LENGTH = 255;
 
@@ -69,6 +72,9 @@ final class BusinessRules
 
     /** Codici errati ammessi per ogni sfida 2FA, poi la sfida viene annullata. */
     public const int TWO_FACTOR_MAX_ATTEMPTS = 5;
+
+    /** Secondi in cui un codice 2FA già usato viene rifiutato: tutta la sua validità, tolleranza compresa. */
+    public const int TWO_FACTOR_CODE_REUSE_SECONDS = 90;
 
     /** Lunghezza massima del nome di una board o di una colonna. */
     public const int BOARD_NAME_MAX_LENGTH = 60;
@@ -150,6 +156,9 @@ final class BusinessRules
 
     /** Giorni dell'uptime lungo (e dello storico dei controlli conservato). */
     public const int UPTIME_WINDOW_DAYS = 30;
+
+    /** Secondi in cui l'uptime lungo resta in cache. */
+    public const int UPTIME_WINDOW_CACHE_SECONDS = 300;
 
     /** Ore dell'uptime breve. */
     public const int UPTIME_RECENT_HOURS = 24;

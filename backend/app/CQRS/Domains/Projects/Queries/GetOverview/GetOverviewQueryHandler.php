@@ -8,6 +8,7 @@ use App\Enums\IssueState;
 use App\Enums\UpdateType;
 use App\Models\Repository;
 use App\Models\PullRequest;
+use App\Models\WorkflowRun;
 use App\Enums\PullRequestState;
 use App\Support\Projects\Logos;
 use App\Models\InboxNotification;
@@ -48,8 +49,13 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
             ->orderBy('name')
             ->get();
 
+        $latestRuns = ProjectStats::latestDefaultBranchRuns($repositories->pluck('id')->all());
+        $histories = ProjectStats::histories($repositories->pluck('project_id', 'id')->all());
+
+        $openTasks = TaskCounters::openByProject();
+
         $projects = $repositories->groupBy('project_id')
-            ->map(fn (Collection $members) => $this->project($members))
+            ->map(fn (Collection $members, int $projectId) => $this->project($members, $latestRuns, $histories[$projectId] ?? ProjectStats::padded([]), $openTasks[$projectId] ?? 0))
             ->sortBy(fn (array $project) => [$project['position'], mb_strtolower($project['name'])])
             ->values();
 
@@ -75,10 +81,13 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
      * Riga della Panoramica per un progetto: somma i contatori dei suoi repository visibili.
      *
      * @param Collection<int, Repository> $members Repository visibili del progetto, con i conteggi.
+     * @param Collection<int, WorkflowRun> $latestRuns Ultima esecuzione sul branch principale, per id del repository.
+     * @param list<string> $history Barre della cronologia del progetto.
+     * @param int $openTasks Task non completati del progetto.
      *
      * @return array<string, mixed>
      */
-    private function project(Collection $members): array
+    private function project(Collection $members, Collection $latestRuns, array $history, int $openTasks): array
     {
         /** @var Project $project */
         $project = $members->first()->project;
@@ -90,7 +99,7 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
         $workflow = null;
 
         foreach ($members as $repository) {
-            $latest = ProjectStats::latestDefaultBranchRun($repository);
+            $latest = $latestRuns->get($repository->id);
             $ci = ProjectStats::ci($latest);
             $states[] = $ci;
             $workflow ??= $latest?->workflow_name;
@@ -126,10 +135,11 @@ class GetOverviewQueryHandler implements QueryHandlerInterface
             'ready_prs' => $sum('ready_prs'),
             'major_prs' => $sum('major_prs'),
             'open_issues' => $sum('open_issues'),
+            'open_tasks' => $openTasks,
             'ci' => ProjectStats::worst($states),
             'workflow' => $workflow,
             'failed_run_id' => $failedRunId,
-            'history' => ProjectStats::historyOf($members->pluck('id')->all()),
+            'history' => $history,
         ];
     }
 }

@@ -5,6 +5,7 @@ use App\Models\Repository;
 use App\Enums\UptimeStatus;
 use Laravel\Sanctum\Sanctum;
 use App\Models\UptimeMonitor;
+use App\Support\BusinessRules;
 use App\Models\UptimeHeartbeat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Client\Request;
@@ -211,6 +212,25 @@ describe('con accesso', function () {
 
         $this->getJson('/api/v1/uptime-monitors')->assertOk()->assertJsonCount(3, 'data');
         $this->getJson('/api/v1/uptime-monitors?project_id=abc')->assertUnprocessable();
+    });
+
+    it('aggiorna subito l\'uptime di 24 ore e dopo qualche minuto quello di 30 giorni', function () {
+        $monitor = UptimeMonitor::query()->create(['name' => 'Orbital', 'type' => 'http', 'status' => UptimeStatus::Up, 'seen_at' => now()]);
+        $check = fn (UptimeStatus $status) => UptimeHeartbeat::query()->create(['uptime_monitor_id' => $monitor->id, 'status' => $status, 'checked_at' => now()]);
+        $expect = fn (?int $day, ?int $month) => $this->getJson('/api/v1/uptime-monitors')->assertOk()
+            ->assertJsonPath('data.0.uptime_24h', $day)
+            ->assertJsonPath('data.0.uptime_30d', $month);
+
+        // Un monitor senza controlli non resta in cache: il primo controllo si vede subito.
+        $expect(null, null);
+        $check(UptimeStatus::Up);
+        $expect(100, 100);
+
+        $check(UptimeStatus::Down);
+        $expect(50, 100);
+
+        $this->travel(BusinessRules::UPTIME_WINDOW_CACHE_SECONDS + 1)->seconds();
+        $expect(50, 50);
     });
 
     it('collega e scollega un monitor a un progetto', function () {

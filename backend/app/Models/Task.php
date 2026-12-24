@@ -8,6 +8,7 @@ use App\Enums\TaskPriority;
 use Carbon\CarbonImmutable;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -62,6 +63,19 @@ class Task extends Model
             'type' => TaskType::class,
             'completed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Dati mostrati sulle schede dei task: progetto con i tag, area, PR, issue e avanzamento della checklist.
+     *
+     * @param Builder<Task> $query Query dei task.
+     *
+     * @return void
+     */
+    public function scopeWithCardData(Builder $query): void
+    {
+        $query->with(['project.groups', 'area', 'pullRequest:id,number,title,state,ci_status', 'issue:id,number,title'])
+            ->withCount(['checklist', 'checklist as checklist_done_count' => fn (Builder $q) => $q->where('done', true)]);
     }
 
     /**

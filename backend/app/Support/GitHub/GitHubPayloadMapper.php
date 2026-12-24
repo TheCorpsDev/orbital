@@ -3,7 +3,7 @@
 namespace App\Support\GitHub;
 
 use App\Enums\IssueState;
-use Carbon\CarbonImmutable;
+use App\Support\BusinessRules;
 use App\Enums\PullRequestState;
 
 /**
@@ -31,7 +31,7 @@ final class GitHubPayloadMapper
             'node_id' => $pr['node_id'] ?? null,
             'number' => (int) $pr['number'],
             'title' => (string) $pr['title'],
-            'body' => $pr['body'] ?? null,
+            'body' => self::text($pr['body'] ?? null),
             'author_login' => $author,
             'is_dependabot' => $isDependabot,
             'is_draft' => (bool) ($pr['draft'] ?? false),
@@ -43,10 +43,10 @@ final class GitHubPayloadMapper
             'html_url' => (string) $pr['html_url'],
             'labels' => array_values(array_map(fn (array $l) => (string) $l['name'], $pr['labels'] ?? [])),
             'auto_merge_enabled' => ($pr['auto_merge'] ?? null) !== null,
-            'opened_at' => self::date($pr['created_at'] ?? null),
-            'github_updated_at' => self::date($pr['updated_at'] ?? null),
-            'merged_at' => self::date($pr['merged_at'] ?? null),
-            'closed_at' => self::date($pr['closed_at'] ?? null),
+            'opened_at' => GitHubDate::parse($pr['created_at'] ?? null),
+            'github_updated_at' => GitHubDate::parse($pr['updated_at'] ?? null),
+            'merged_at' => GitHubDate::parse($pr['merged_at'] ?? null),
+            'closed_at' => GitHubDate::parse($pr['closed_at'] ?? null),
         ];
 
         foreach (['additions', 'deletions', 'changed_files', 'mergeable_state'] as $detail) {
@@ -75,8 +75,8 @@ final class GitHubPayloadMapper
      */
     public static function workflowRun(array $run): array
     {
-        $started = self::date($run['run_started_at'] ?? $run['created_at'] ?? null);
-        $updated = self::date($run['updated_at'] ?? null);
+        $started = GitHubDate::parse($run['run_started_at'] ?? $run['created_at'] ?? null);
+        $updated = GitHubDate::parse($run['updated_at'] ?? null);
         $completed = ($run['status'] ?? '') === 'completed';
         $path = $run['path'] ?? null;
 
@@ -115,27 +115,27 @@ final class GitHubPayloadMapper
             'github_id' => (int) $issue['id'],
             'number' => (int) $issue['number'],
             'title' => mb_substr((string) $issue['title'], 0, 512),
-            'body' => $issue['body'] ?? null,
+            'body' => self::text($issue['body'] ?? null),
             'state' => ($issue['state'] ?? 'open') === 'open' ? IssueState::Open : IssueState::Closed,
             'author_login' => $issue['user']['login'] ?? null,
             'labels' => array_values(array_map(fn (array $l) => (string) $l['name'], $issue['labels'] ?? [])),
             'comments_count' => (int) ($issue['comments'] ?? 0),
             'html_url' => (string) $issue['html_url'],
-            'opened_at' => self::date($issue['created_at'] ?? null),
-            'github_updated_at' => self::date($issue['updated_at'] ?? null),
-            'closed_at' => self::date($issue['closed_at'] ?? null),
+            'opened_at' => GitHubDate::parse($issue['created_at'] ?? null),
+            'github_updated_at' => GitHubDate::parse($issue['updated_at'] ?? null),
+            'closed_at' => GitHubDate::parse($issue['closed_at'] ?? null),
         ];
     }
 
     /**
-     * Data ISO 8601 di GitHub, null se assente.
+     * Testo libero di GitHub, tagliato alla capienza della colonna senza spezzare i caratteri.
      *
      * @param mixed $value Valore del payload.
      *
-     * @return CarbonImmutable|null
+     * @return string|null
      */
-    private static function date(mixed $value): ?CarbonImmutable
+    private static function text(mixed $value): ?string
     {
-        return is_string($value) && $value !== '' ? CarbonImmutable::parse($value) : null;
+        return is_string($value) ? mb_strcut($value, 0, BusinessRules::TEXT_COLUMN_MAX_BYTES, 'UTF-8') : null;
     }
 }

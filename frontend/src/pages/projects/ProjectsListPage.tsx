@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useOverview } from '@/api/projects'
-import { useTasks } from '@/api/tasks'
 import { Bars, IconButton } from '@/components/ui/Bits'
 import { CI_LOOK } from '@/components/ui/bitsData'
 import { Button } from '@/components/ui/Button'
@@ -23,14 +22,12 @@ export function ProjectsListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const overview = useOverview()
-  const tasks = useTasks({})
   const layout = useLayout()
   const filters = useFilters()
   const [q, setQ] = useState('')
   const [sheet, setSheet] = useState(false)
   const all = overview.data?.projects ?? []
   const list = filterProjects(all, filters).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()))
-  const openTasks = (id: number) => (tasks.data ?? []).filter((x) => x.project?.id === id && x.status !== 'done' && x.status !== 'released').length
   const sortLabel = t(`filters.sort${filters.sort.charAt(0).toUpperCase()}${filters.sort.slice(1)}`)
 
   // Sul desktop i progetti stanno nella Panoramica.
@@ -89,7 +86,7 @@ export function ProjectsListPage() {
                     <span className="b ellipsis">{p.name}</span>
                     <span className={cn('dot', CI_LOOK[p.ci].dot)} />
                   </div>
-                  <span className="muted sm">{t('nav.projectStats', { dep: p.dependabot_prs, iss: p.open_issues, tasks: openTasks(p.id) })}</span>
+                  <span className="muted sm">{t('nav.projectStats', { dep: p.dependabot_prs, iss: p.open_issues, tasks: p.open_tasks })}</span>
                 </div>
                 <Bars history={p.history.slice(-6)} />
                 <Icon name="right" size="s" className="muted" />

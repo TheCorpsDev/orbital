@@ -83,7 +83,7 @@ const Row = ({ children, onClick, h = 40 }: { children: ReactNode; onClick?: () 
 )
 
 /** Testa con numero e azione, poi un elenco che riempie tutta l'altezza rimasta. */
-function ListW({ head, action, rows, rowH, hp, empty, more, headH: headHeight, caption }: { head: ReactNode; action?: ReactNode; rows: ReactNode[]; rowH: number; hp: number; empty: string; more: () => void; headH?: [number, number]; caption?: ReactNode }) {
+function ListW({ head, action, rows, total = rows.length, rowH, hp, empty, more, headH: headHeight, caption }: { head: ReactNode; action?: ReactNode; rows: ReactNode[]; /** Quanti elementi ci sono in tutto, se `rows` è solo l'inizio dell'elenco. */ total?: number; rowH: number; hp: number; empty: string; more: () => void; headH?: [number, number]; caption?: ReactNode }) {
   const { t } = useTranslation()
   const phone = useLayout() === 'phone'
   const headH = (headHeight ? headHeight[phone ? 0 : 1] : phone ? 52 : 64) + (caption && rows.length ? 22 : 0)
@@ -103,9 +103,9 @@ function ListW({ head, action, rows, rowH, hp, empty, more, headH: headHeight, c
       ) : (
         <span className="muted sm">{empty}</span>
       )}
-      {rows.length > n && n > 0 ? (
+      {total > n && n > 0 ? (
         <button type="button" className="muted xs" style={plain} onClick={more}>
-          {t('dashboard.andMore', { count: rows.length - n })}
+          {t('dashboard.andMore', { count: total - n })}
         </button>
       ) : null}
     </div>
@@ -129,7 +129,7 @@ interface Summary {
 function useSummary(id: string, data: DashboardData): Summary {
   const { t } = useTranslation()
   const a = useActions()
-  const { ready, failed, majors, security, freeIssues, doing } = data
+  const { ready, failed, majors, security, freeIssues, byStatus } = data
   const todo = data.downs.length + failed.length + security.length + majors.length + freeIssues.length
   const phone = useLayout() === 'phone'
   const online = data.monitors.filter(isOnline).length
@@ -138,14 +138,14 @@ function useSummary(id: string, data: DashboardData): Summary {
     ready: { icon: 'merge', n: ready.length, label: t('dashboard.prReady'), tone: 'c-ok', go: () => (ready.length ? a.openMerge() : a.navigate('/dependabot')), act: ready.length ? [t('dashboard.merge'), a.openMerge] : null },
     ci: { icon: 'xc', n: failed.length, label: t('dashboard.ciFailed'), tone: 'c-fail', go: () => a.navigate('/actions?esito=fail'), act: failed.length ? [t('dashboard.rerun'), () => a.rerunAll(failed.map((r) => r.id))] : null },
     major: { icon: 'alert', n: majors.length, label: t('dashboard.majorShort'), tone: 'c-warn', go: () => a.navigate('/dependabot?tipo=major') },
-    tasks: { icon: 'board', n: doing.length, label: t('dashboard.tasksInProgress'), tone: 'acc', go: () => a.navigate('/board') },
+    tasks: { icon: 'board', n: byStatus.in_progress, label: t('dashboard.tasksInProgress'), tone: 'acc', go: () => a.navigate('/board') },
     health: { icon: 'play', n: data.healthRate, label: t('dashboard.ciSucceeded'), tone: 'c-ok', go: () => a.navigate('/actions'), pct: true },
     todo: { icon: 'inbox', n: todo, label: t('dashboard.toFix'), tone: todo ? 'c-fail' : 'c-ok', go: () => (phone ? a.navigate('/notifiche') : a.navigate('/actions?esito=fail')) },
     uptime: { icon: 'globe', n: data.downs.length || online, label: data.downs.length ? t('uptime.widgetDown', { count: data.downs.length }) : t('uptime.widgetOnlineShort'), tone: data.downs.length ? 'c-fail' : 'c-ok', go: () => a.navigate('/impostazioni/uptime') },
     projects: { icon: 'folder', n: data.projects.length, label: t('dashboard.projectsLabel'), tone: '', go: () => a.navigate(phone ? '/progetti' : '/impostazioni/progetti') },
     activity: { icon: 'bell', n: data.unread, label: t('dashboard.unread'), tone: data.unread ? 'acc' : '', go: a.notifications },
     quick: { icon: 'plus', n: null, label: t('nav.newTask'), tone: 'acc', go: () => useTaskDialog.getState().openNew() },
-    board: { icon: 'board', n: data.tasks.filter((x) => x.status !== 'done' && x.status !== 'released').length, label: t('dashboard.tasksOpen'), tone: '', go: () => a.navigate('/board') },
+    board: { icon: 'board', n: data.taskTotal - data.closed, label: t('dashboard.tasksOpen'), tone: '', go: () => a.navigate('/board') },
     runs: { icon: 'play', n: data.runningCount, label: t('dashboard.inProgress'), tone: 'c-warn', go: () => a.navigate('/actions') },
     issues: { icon: 'issue', n: freeIssues.length, label: t('dashboard.issuesNoTask'), tone: 'c-ok', go: () => a.navigate('/issue') },
   }
@@ -408,10 +408,11 @@ export function WTasks({ data, wp, hp }: WidgetProps) {
   const phone = useLayout() === 'phone'
   const openTask = useTaskDialog((s) => s.openTask)
   const setStatus = useSetTaskStatus()
-  const { doing, review, nextUp } = data
-  const total = data.tasks.length
+  const { nextUp, byStatus } = data
+  const doing = byStatus.in_progress
+  const review = byStatus.review
   const wide = wp > 260
-  const idle = doing.length === 0
+  const idle = doing === 0
   const owner = (task: Task) => task.project?.name ?? task.area?.name ?? ''
   const start = (task: Task) =>
     setStatus.mutate(
@@ -426,13 +427,13 @@ export function WTasks({ data, wp, hp }: WidgetProps) {
           type="button"
           className="row"
           style={{ ...plain, gap: 10, alignItems: 'baseline', minWidth: 0 }}
-          aria-label={[`${doing.length} ${t('dashboard.inProgressTasks')}`, review.length ? t('dashboard.inReview', { count: review.length }) : ''].filter(Boolean).join(', ')}
+          aria-label={[`${doing} ${t('dashboard.inProgressTasks')}`, review ? t('dashboard.inReview', { count: review }) : ''].filter(Boolean).join(', ')}
           onClick={() => a.navigate('/board')}
         >
-          <span className={cn('count num', idle ? 'muted' : 'acc')} style={countStyle(doing.length, 'clamp(28px,4.2cqi,44px)')} />
+          <span className={cn('count num', idle ? 'muted' : 'acc')} style={countStyle(doing, 'clamp(28px,4.2cqi,44px)')} />
           <span className="sm ellipsis">
             {t('dashboard.inProgressTasks')}
-            {review.length ? <span className="muted"> · {t('dashboard.inReview', { count: review.length })}</span> : null}
+            {review ? <span className="muted"> · {t('dashboard.inReview', { count: review })}</span> : null}
           </span>
         </button>
         {wide ? (
@@ -442,15 +443,15 @@ export function WTasks({ data, wp, hp }: WidgetProps) {
           </Button>
         ) : null}
       </div>
-      <StatusBar counts={data.byStatus} />
+      <StatusBar counts={byStatus} />
       <div className="row between muted xs mono" style={{ gap: 8 }}>
-        <span className="ellipsis">{t('dashboard.boardDone', { done: data.closed, total })}</span>
+        <span className="ellipsis">{t('dashboard.boardDone', { done: data.closed, total: data.taskTotal })}</span>
         <span>{data.doneRate}%</span>
       </div>
     </div>
   )
 
-  const doingRows = doing.map((task) => (
+  const doingRows = data.tasks.in_progress.map((task) => (
     <button key={task.id} type="button" className="row" style={{ ...plain, width: '100%', gap: 10, minHeight: phone ? 44 : 52 }} onClick={() => openTask(task.id)}>
       <TaskTile task={task} />
       <div className="col grow" style={{ minWidth: 0, gap: 4 }}>
@@ -506,6 +507,7 @@ export function WTasks({ data, wp, hp }: WidgetProps) {
       head={head}
       caption={idle ? <span className="muted xs b" style={{ textTransform: 'uppercase', letterSpacing: '.06em', marginTop: 4 }}>{t('dashboard.nextUp')}</span> : undefined}
       rows={idle ? nextRows : doingRows}
+      total={idle ? byStatus.todo : doing}
     />
   )
 }
@@ -975,19 +977,19 @@ const CAT_DOT: Record<TaskStatus, string> = { todo: 'd-info', in_progress: 'd-wa
 export function WBoard({ data, wp, hp }: WidgetProps) {
   const a = useActions()
   const openTask = useTaskDialog((s) => s.openTask)
-  const cols = data.boardColumns.map((c) => ({ c, ts: data.tasks.filter((x) => x.status === c.category) }))
-  const max = Math.max(1, ...cols.map((x) => x.ts.length))
+  const cols = data.boardColumns.map((c) => ({ c, ts: data.tasks[c.category], count: data.byStatus[c.category] }))
+  const max = Math.max(1, ...cols.map((x) => x.count))
   if (wp >= 420 && hp >= 230) {
     const nc = Math.min(cols.length, Math.max(2, Math.floor(wp / 150)))
     const per = fits(hp - 44, 40)
     return (
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${nc},minmax(0,1fr))`, gap: 8, height: '100%', overflow: 'hidden' }}>
-        {cols.slice(0, nc).map(({ c, ts }) => (
+        {cols.slice(0, nc).map(({ c, ts, count }) => (
           <div key={c.id} className="kcol" style={{ padding: 8, gap: 6, borderRadius: 14, overflow: 'hidden' }}>
             <div className="row" style={{ gap: 6 }}>
               <span className={cn('dot', c.color ? `d-${c.color}` : CAT_DOT[c.category])} />
               <span className="b sm ellipsis grow">{c.name}</span>
-              <span className="muted xs mono">{ts.length}</span>
+              <span className="muted xs mono">{count}</span>
             </div>
             {ts.slice(0, per).map((tk) => (
               <button key={tk.id} type="button" className="kcard" style={{ padding: '7px 9px', borderRadius: 10, fontSize: 12, gap: 2 }} onClick={() => openTask(tk.id)}>
@@ -1002,13 +1004,13 @@ export function WBoard({ data, wp, hp }: WidgetProps) {
   const rh = Math.max(28, Math.min(44, Math.floor(hp / Math.max(1, cols.length))))
   return (
     <div className="col" style={{ height: '100%', justifyContent: 'space-around' }}>
-      {cols.map(({ c, ts }) => (
+      {cols.map(({ c, count }) => (
         <Row key={c.id} h={rh} onClick={() => a.navigate('/board')}>
           <span className="sm ellipsis" style={{ width: wp > 240 ? 100 : 70 }}>{c.name}</span>
           <div className="prog" style={{ flex: 2 }}>
-            <i style={{ width: `${Math.round((ts.length / max) * 100)}%`, background: CAT_COLOR[c.category] }} />
+            <i style={{ width: `${Math.round((count / max) * 100)}%`, background: CAT_COLOR[c.category] }} />
           </div>
-          <span className="mono sm" style={{ width: 20, textAlign: 'right' }}>{ts.length}</span>
+          <span className="mono sm" style={{ width: 20, textAlign: 'right' }}>{count}</span>
         </Row>
       ))}
     </div>
@@ -1076,7 +1078,7 @@ function SummaryNext({ data }: { data: DashboardData }) {
   const { t } = useTranslation()
   const a = useActions()
   const m = data.majors[0]
-  const tk = data.doing[0]
+  const tk = data.tasks.in_progress[0]
   const openTask = useTaskDialog((s) => s.openTask)
   const [icon, tone, text, go]: [IconName, string, ReactNode, (() => void) | null] = m
     ? ['alert', 'c-warn', <><b>Major:</b> <span className="mono">{m.dependency ?? m.title} {m.to}</span> · {m.repository?.project?.name ?? m.repository?.name}</>, () => a.navigate(`/pull-request/${m.id}`)]
@@ -1096,13 +1098,13 @@ function SummaryNext({ data }: { data: DashboardData }) {
 export function WSummary({ data, wp, hp }: WidgetProps) {
   const { t } = useTranslation()
   const a = useActions()
-  const { ready, failed, majors, doing } = data
+  const { ready, failed, majors } = data
   const todo = data.downs.length + ready.length + failed.length + majors.length
   const tiles: [number, string, string, () => void][] = [
     [ready.length, t('dashboard.tileReady'), 'c-ok', () => (ready.length ? a.openMerge() : a.navigate('/dependabot'))],
     [failed.length, t('dashboard.tileCi'), 'c-fail', () => a.navigate('/actions?esito=fail')],
     [majors.length, t('dashboard.tileMajor'), 'c-warn', () => a.navigate('/dependabot?tipo=major')],
-    [doing.length, t('dashboard.tileTask'), 'acc', () => a.navigate('/board')],
+    [data.byStatus.in_progress, t('dashboard.tileTask'), 'acc', () => a.navigate('/board')],
   ]
   const showHead = hp >= 120
   const showActs = hp >= 170

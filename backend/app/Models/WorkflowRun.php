@@ -83,14 +83,27 @@ class WorkflowRun extends Model
      */
     public function outcome(): string
     {
-        if ($this->status !== self::STATUS_COMPLETED) {
+        return self::outcomeOf($this->status, $this->conclusion);
+    }
+
+    /**
+     * Esito sintetico di una riga letta senza creare il modello.
+     *
+     * @param string $status Stato dell'esecuzione.
+     * @param string|null $conclusion Conclusione, null se ancora in corso.
+     *
+     * @return string
+     */
+    public static function outcomeOf(string $status, ?string $conclusion): string
+    {
+        if ($status !== self::STATUS_COMPLETED) {
             return 'run';
         }
 
-        if ($this->conclusion === self::CONCLUSION_SUCCESS) {
+        if ($conclusion === self::CONCLUSION_SUCCESS) {
             return 'ok';
         }
 
-        return in_array($this->conclusion, self::FAILED_CONCLUSIONS, true) ? 'fail' : 'skip';
+        return in_array($conclusion, self::FAILED_CONCLUSIONS, true) ? 'fail' : 'skip';
     }
 }

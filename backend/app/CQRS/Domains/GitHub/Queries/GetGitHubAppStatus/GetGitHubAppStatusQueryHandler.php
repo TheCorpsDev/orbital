@@ -3,6 +3,7 @@
 namespace App\CQRS\Domains\GitHub\Queries\GetGitHubAppStatus;
 
 use App\Models\GitHubInstallation;
+use App\Support\GitHub\GitHubAppConfig;
 use App\Data\GitHub\GitHubAppStatusData;
 use TheCorps\LaravelCqrs\Contracts\Interfaces\Queries\QueryHandlerInterface;
 
@@ -21,12 +22,9 @@ class GetGitHubAppStatusQueryHandler implements QueryHandlerInterface
     public function handle(GetGitHubAppStatusQuery $query): GitHubAppStatusData
     {
         $slug = config('github.app.slug');
-        $configured = (bool) config('github.app.id')
-            && (bool) $slug
-            && is_readable(base_path((string) config('github.app.private_key_path')));
 
         return new GitHubAppStatusData(
-            configured: $configured,
+            configured: GitHubAppConfig::configured(),
             installUrl: $slug ? "https://github.com/apps/{$slug}/installations/new" : null,
             installations: GitHubInstallation::query()->withCount('repositories')->orderBy('account_login')->get(),
         );

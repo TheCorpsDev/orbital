@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Models\Issue;
 use App\Models\Project;
 use App\Enums\IssueState;
+use App\Models\Repository;
 use App\Models\PullRequest;
 use App\Models\WorkflowRun;
 use Illuminate\Database\Eloquent\Builder;
@@ -54,7 +55,8 @@ class SearchQueryHandler implements QueryHandlerInterface
                     'meta' => implode(' · ', array_filter([$t->project?->name ?? $t->area?->name, $t->status->label()])),
                     'url' => "/board?task={$t->id}",
                 ])->all(),
-            'runs' => WorkflowRun::query()->with('repository:id,name')->whereHas('repository', $visible)
+            // Id espliciti: così MySQL parte dalle più recenti e si ferma alle prime trovate.
+            'runs' => WorkflowRun::query()->with('repository:id,name')->whereIn('repository_id', Repository::visible()->pluck('id'))
                 ->where(fn (Builder $q) => $q->where('workflow_name', 'like', $like)->orWhere('display_title', 'like', $like)->orWhere('head_branch', 'like', $like))
                 ->latest('run_started_at')->limit(self::PER_GROUP)->get()
                 ->map(fn (WorkflowRun $r) => [

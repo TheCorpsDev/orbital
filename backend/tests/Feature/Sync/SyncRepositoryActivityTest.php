@@ -16,6 +16,7 @@ use TheCorps\LaravelCqrs\Facades\CommandBus;
 use App\Exceptions\GitHub\GitHubApiException;
 use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use App\CQRS\Domains\Sync\Commands\HandleGitHubWebhook\HandleGitHubWebhookCommand;
 use App\CQRS\Domains\Sync\Commands\SyncRepositoryActivity\SyncRepositoryActivityCommand;
 
 /**
@@ -147,4 +148,98 @@ it('se GitHub fallisce sulle issue tiene PR ed esecuzioni già salvate ma non se
         ->and($this->repository->workflowRuns()->count())->toBe(1)
         ->and($this->repository->issues()->count())->toBe(0)
         ->and($this->repository->fresh()->activity_synced_at)->toBeNull();
+});
+
+it('rilegge la CI di una PR ferma, ma non il dettaglio', function () {
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => Http::response(['check_runs' => [['status' => 'completed', 'conclusion' => 'failure']]]),
+    ]));
+
+    // Un controllo rilanciato cambia la CI ma non la data della PR; in locale non arriva neanche il webhook.
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Failure);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/pulls/141'));
+});
+
+it('non mergia da solo un commit nuovo con la CI ancora in corso', function () {
+    $this->repository->update(['auto_merge' => true, 'github_id' => 777]);
+    PullRequest::factory()->for($this->repository)->create([
+        'github_id' => 1141, 'number' => 141, 'head_sha' => 'vecchio', 'ci_status' => CiStatus::Success,
+        'update_type' => UpdateType::Patch, 'is_dependabot' => true, 'additions' => 4,
+    ]);
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => Http::response(['check_runs' => [['status' => 'in_progress', 'conclusion' => null]]]),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+    ]));
+
+    // Prima arriva il webhook con il nuovo commit, poi parte la sincronizzazione.
+    CommandBus::dispatch(new HandleGitHubWebhookCommand('pull_request', [
+        'action' => 'synchronize', 'repository' => ['id' => 777], 'pull_request' => prPayload(141, 'Bump axios from 1.7.7 to 1.7.9'),
+    ]));
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Pending);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/merge'));
+});
+
+it('non mergia da solo finché un workflow del commit è ancora in corso', function (string $status, bool $merges) {
+    // Tra un job e il successivo tutti i controlli creati finora sono verdi, ma il workflow non è finito.
+    $this->repository->update(['auto_merge' => true]);
+    $run = ['id' => 10, 'workflow_id' => 3, 'name' => 'Tests', 'path' => '.github/workflows/tests.yml', 'run_number' => 78, 'event' => 'pull_request',
+        'status' => $status, 'conclusion' => $status === 'completed' ? 'success' : null, 'head_branch' => 'dependabot/npm_and_yarn/axios', 'head_sha' => 'sha141',
+        'html_url' => 'https://github.com/o/r/actions/runs/10', 'run_started_at' => '2026-11-03T11:00:00Z', 'updated_at' => '2026-11-03T11:01:00Z'];
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/actions/runs*' => Http::response(['workflow_runs' => [$run]]),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+        'api.github.com/repos/o/r/git/refs/*' => Http::response([], 204),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(Http::recorded(fn ($request) => str_ends_with($request->url(), '/pulls/141/merge')))->toHaveCount($merges ? 1 : 0);
+})->with([
+    'in corso' => ['in_progress', false],
+    'in coda' => ['queued', false],
+    'concluso' => ['completed', true],
+]);
+
+it('legge tutti i controlli di un commit, anche oltre la prima pagina', function (array $lastPage, int $total, CiStatus $expected) {
+    $passed = ['status' => 'completed', 'conclusion' => 'success'];
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/commits/sha141/check-runs*' => fn ($request) => Http::response([
+            'total_count' => $total,
+            'check_runs' => str_ends_with($request->url(), '&page=2') ? $lastPage : array_fill(0, 100, $passed),
+        ]),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe($expected);
+})->with([
+    'fallito in seconda pagina' => [[['status' => 'completed', 'conclusion' => 'failure']], 101, CiStatus::Failure],
+    'in corso in seconda pagina' => [[['status' => 'in_progress', 'conclusion' => null]], 101, CiStatus::Pending],
+    'tutti riusciti' => [[['status' => 'completed', 'conclusion' => 'success']], 101, CiStatus::Success],
+    'elenco incompleto' => [[], 101, CiStatus::Pending],
+]);
+
+it('non mergia da solo un aggiornamento di cui non conosce il tipo', function () {
+    $this->repository->update(['auto_merge' => true]);
+    $payload = prPayload(141, 'Update axios requirement from ^1.7 to ^2.0');
+    Http::swap(new HttpFactory);
+    Http::fake(syncGitHubFakes([
+        'api.github.com/repos/o/r/pulls?*' => Http::response([$payload]),
+        'api.github.com/repos/o/r/pulls/141' => Http::response($payload),
+        'api.github.com/repos/o/r/pulls/*/merge' => Http::response(['merged' => true]),
+    ]));
+
+    CommandBus::dispatch(new SyncRepositoryActivityCommand(repositoryId: $this->repository->id));
+
+    expect(PullRequest::where('number', 141)->first()->ci_status)->toBe(CiStatus::Success);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/merge'));
 });

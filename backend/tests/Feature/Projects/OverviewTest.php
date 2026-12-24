@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\PullRequest;
 use App\Models\WorkflowRun;
 use Laravel\Sanctum\Sanctum;
+use App\Support\BusinessRules;
 use App\Jobs\SyncRepositoryJob;
 use Illuminate\Support\Facades\Queue;
 
@@ -57,10 +58,38 @@ it('accoda la sincronizzazione di tutti i progetti', function () {
 });
 
 it('lo schedulatore accoda solo i repository scaduti', function () {
+    configureGitHubApp();
     Queue::fake();
     Repository::factory()->followed()->create(['activity_synced_at' => now()]);
 
     $this->artisan('orbital:sync')->assertSuccessful();
 
     Queue::assertPushed(SyncRepositoryJob::class, 1);
+});
+
+it('lo schedulatore riprova un repository che non si sincronizza dopo un intervallo, non a ogni minuto', function () {
+    configureGitHubApp();
+    Queue::fake();
+
+    // La sincronizzazione non riesce mai: activity_synced_at resta fermo a ogni passaggio.
+    foreach (range(1, 5) as $minute) {
+        $this->artisan('orbital:sync')->assertSuccessful();
+        $this->travel(1)->minutes();
+    }
+
+    Queue::assertPushed(SyncRepositoryJob::class, 1);
+
+    $this->travel(BusinessRules::DEFAULT_SYNC_INTERVAL_MINUTES)->minutes();
+    $this->artisan('orbital:sync')->assertSuccessful();
+
+    Queue::assertPushed(SyncRepositoryJob::class, 2);
+});
+
+it('lo schedulatore non accoda niente se la GitHub App non è configurata', function () {
+    config(['github.app.id' => null]);
+    Queue::fake();
+
+    $this->artisan('orbital:sync')->assertSuccessful();
+
+    Queue::assertNothingPushed();
 });

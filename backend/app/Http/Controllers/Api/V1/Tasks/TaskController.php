@@ -20,6 +20,7 @@ use App\Http\Requests\Api\V1\Tasks\UpdateTaskRequest;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\CQRS\Domains\Tasks\Queries\GetTask\GetTaskQuery;
 use App\Http\Requests\Api\V1\Tasks\ChecklistItemRequest;
+use App\Http\Resources\Api\V1\Tasks\TaskSummaryResource;
 use App\Http\Requests\Api\V1\Tasks\TaskAttachmentRequest;
 use App\Http\Requests\Api\V1\Tasks\ReorderChecklistRequest;
 use App\CQRS\Domains\Tasks\Queries\ListTasks\ListTasksQuery;
@@ -28,6 +29,7 @@ use App\Http\Resources\Api\V1\Tasks\BoardColumnTasksResource;
 use App\CQRS\Domains\Tasks\Commands\DeleteTask\DeleteTaskCommand;
 use App\CQRS\Domains\Tasks\Commands\UpdateTask\UpdateTaskCommand;
 use App\CQRS\Domains\Tasks\Queries\GetBoardTasks\GetBoardTasksQuery;
+use App\CQRS\Domains\Tasks\Queries\GetTaskSummary\GetTaskSummaryQuery;
 use App\CQRS\Domains\Tasks\Commands\CreateTaskGroup\CreateTaskGroupCommand;
 use App\CQRS\Domains\Tasks\Queries\GetTaskAttachment\GetTaskAttachmentQuery;
 use App\CQRS\Domains\Tasks\Commands\AddChecklistItem\AddChecklistItemCommand;
@@ -45,7 +47,7 @@ class TaskController extends Controller
     use ApiResponse;
 
     /**
-     * Elenco dei task filtrati.
+     * Elenco dei task filtrati, una pagina alla volta.
      *
      * @param ListTasksRequest $request Filtri.
      *
@@ -65,7 +67,19 @@ class TaskController extends Controller
             }
         }
 
+        $filters['limit'] ??= Pagination::LIST_MAX;
+
         return $this->success(data: TaskResource::collection(QueryBus::dispatch(new ListTasksQuery(filters: $filters))));
+    }
+
+    /**
+     * Riepilogo per la Panoramica: task per stato e i primi di ciascuno.
+     *
+     * @return JsonResponse
+     */
+    public function summary(): JsonResponse
+    {
+        return $this->success(data: new TaskSummaryResource(QueryBus::dispatch(new GetTaskSummaryQuery(rows: Pagination::TASK_SUMMARY_ROWS))));
     }
 
     /**

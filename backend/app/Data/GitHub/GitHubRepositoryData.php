@@ -3,6 +3,7 @@
 namespace App\Data\GitHub;
 
 use Carbon\CarbonImmutable;
+use App\Support\GitHub\GitHubDate;
 
 /**
  * DTO di un repository restituito dall'API GitHub, ridotto ai campi che Orbital salva.
@@ -58,7 +59,7 @@ readonly class GitHubRepositoryData
             language: $payload['language'] ?? null,
             defaultBranch: (string) ($payload['default_branch'] ?? 'main'),
             htmlUrl: (string) $payload['html_url'],
-            pushedAt: isset($payload['pushed_at']) ? CarbonImmutable::parse($payload['pushed_at']) : null,
+            pushedAt: GitHubDate::parse($payload['pushed_at'] ?? null),
         );
     }
 }
