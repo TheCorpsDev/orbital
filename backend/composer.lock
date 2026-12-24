@@ -8252,16 +8252,16 @@
         },
         {
             "name": "thecorps/laravel-cqrs",
-            "version": "v1.3.0",
+            "version": "v1.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/TheCorpsDev/laravel-cqrs.git",
-                "reference": "bedc026445622552a067d489e73a71d0ce06d5e4"
+                "reference": "f152a6cdff73668837a01063295ab4c9614db700"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/TheCorpsDev/laravel-cqrs/zipball/bedc026445622552a067d489e73a71d0ce06d5e4",
-                "reference": "bedc026445622552a067d489e73a71d0ce06d5e4",
+                "url": "https://api.github.com/repos/TheCorpsDev/laravel-cqrs/zipball/f152a6cdff73668837a01063295ab4c9614db700",
+                "reference": "f152a6cdff73668837a01063295ab4c9614db700",
                 "shasum": ""
             },
             "require": {
@@ -8312,10 +8312,10 @@
             ],
             "support": {
                 "issues": "https://github.com/TheCorpsDev/laravel-cqrs/issues",
-                "source": "https://github.com/TheCorpsDev/laravel-cqrs/tree/v1.3.0"
+                "source": "https://github.com/TheCorpsDev/laravel-cqrs/tree/v1.3.1"
             },
-            "time": "2026-11-13T19:55:14+00:00",
-            "published-time": "2026-11-13T19:56:44+00:00"
+            "time": "2026-12-24T10:15:07+00:00",
+            "published-time": "2026-12-24T10:15:19+00:00"
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",
