@@ -137,6 +137,26 @@ describe('con accesso', function () {
         expect($repo->fresh()->project_id)->toBeNull()->and(Project::find($projectId))->toBeNull();
     });
 
+    it('mostra in Impostazioni il progetto rimasto senza repository e permette di ricollegarne uno', function () {
+        $project = $this->ops->project;
+        Task::factory()->for($project)->create();
+        // Repository eliminato da GitHub: la sincronizzazione toglie la sua riga, il progetto e i task restano.
+        $this->ops->delete();
+
+        $this->getJson('/api/v1/projects')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.1.id', $project->id)
+            ->assertJsonPath('data.1.tasks_count', 1)
+            ->assertJsonCount(0, 'data.1.repositories');
+        $this->getJson('/api/v1/overview')->assertJsonCount(1, 'data.projects');
+
+        $repo = Repository::factory()->followed()->create(['name' => 'worth-split-nuovo']);
+        $own = $repo->project_id;
+        $this->patchJson("/api/v1/repositories/{$repo->id}", ['project_id' => $project->id])->assertOk();
+
+        expect(Project::find($own))->toBeNull()->and($project->tasks()->count())->toBe(1);
+        $this->getJson('/api/v1/overview')->assertJsonCount(2, 'data.projects');
+    });
+
     it('smettendo di seguire un repository lo toglie dal progetto condiviso e tiene i progetti con task', function () {
         $this->patchJson("/api/v1/repositories/{$this->ops->id}", ['project_id' => $this->public->project_id, 'role_id' => deployRole()->id]);
         $this->patchJson("/api/v1/repositories/{$this->ops->id}", ['is_followed' => false])->assertOk();
