@@ -21,7 +21,7 @@ services:
       PHP_OPCACHE_ENABLE: 0
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     container_name: orbital_nginx
     restart: unless-stopped
     ports:
