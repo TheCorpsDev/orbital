@@ -351,7 +351,8 @@ function SettingsTab({ project }: { project: ProjectDetail }) {
   const [repoId, setRepoId] = useState(project.repositories[0]?.id ?? 0)
   const [confirm, setConfirm] = useState<'archive' | 'unfollow' | null>(null)
   const repo = project.repositories.find((r) => r.id === repoId) ?? project.repositories[0]
-  if (!repo) return null
+  // Progetto rimasto senza repository (per esempio eliminato da GitHub): si dice come ricollegarne uno.
+  if (!repo) return <EmptyState icon="folder" title={t('projects.noRepos')} action={<Button onClick={() => navigate('/impostazioni/progetti')}>{t('project.manageProjects')}</Button>} />
   const s = repo.settings
   const onError = (e: unknown) => toast.error(errorMessage(e, t('common.genericError')))
   const save = (changes: Parameters<typeof update.mutate>[0]['changes'], message = t('project.saved')) =>
@@ -640,10 +641,12 @@ export function ProjectPage() {
           <Icon name="sync" size="s" />
           {phone ? '' : t('project.sync')}
         </Button>
-        <a className="btn" href={p.html_url} target="_blank" rel="noreferrer">
-          <Icon name="github" size="s" />
-          {phone ? '' : t('project.github')}
-        </a>
+        {p.html_url ? (
+          <a className="btn" href={p.html_url} target="_blank" rel="noreferrer">
+            <Icon name="github" size="s" />
+            {phone ? '' : t('project.github')}
+          </a>
+        ) : null}
         <Button variant="primary" onClick={() => openNew({ project_id: p.id })}>
           <Icon name="plus" size="s" />
           {t('project.newTask')}
