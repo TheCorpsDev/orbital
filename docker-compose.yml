@@ -35,7 +35,7 @@ services:
       - app
 
   mysql:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: orbital_mysql
     restart: unless-stopped
     environment:
